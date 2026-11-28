@@ -446,6 +446,8 @@ const Index = () => {
   const [gltchImage2, setGltchImage2] = useState<string | null>(null);
   const [gltchImage2Name, setGltchImage2Name] = useState("");
   const gltchImage2Ref = useRef<HTMLInputElement>(null);
+  const [gltchImage3, setGltchImage3] = useState<string | null>(null);
+  const gltchImage3Ref = useRef<HTMLInputElement>(null);
 
   // ComfyUI settings
   const [comfyCheckpoint, setComfyCheckpoint] = useState("");
@@ -639,11 +641,32 @@ const Index = () => {
     }
   }, [toast, t]);
 
-  const clearGltchImage2 = useCallback(() => {
-    setGltchImage2(null);
-    setGltchImage2Name("");
-    if (gltchImage2Ref.current) gltchImage2Ref.current.value = "";
+  const handleGltchImage3 = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      e.target.value = "";
+      setGltchImage3(await blobToDataUrl(await prepareImage(file, { maxDim: 1024 })));
+    } catch (err: any) {
+      console.error("[Index] gltch image3 normalize failed", err);
+      toast({ title: t("toast.imageError"), description: err?.message || t("toast.imageErrorDesc"), variant: "destructive" });
+    }
+  }, [toast, t]);
+
+  const clearGltchImage3 = useCallback(() => {
+    setGltchImage3(null);
+    if (gltchImage3Ref.current) gltchImage3Ref.current.value = "";
   }, []);
+
+  // Removing the second image promotes the third into its place, so the
+  // slots never have a gap.
+  const clearGltchImage2 = useCallback(() => {
+    setGltchImage2(gltchImage3);
+    setGltchImage2Name(gltchImage3 ? "reference_2.jpg" : "");
+    setGltchImage3(null);
+    if (gltchImage2Ref.current) gltchImage2Ref.current.value = "";
+    if (gltchImage3Ref.current) gltchImage3Ref.current.value = "";
+  }, [gltchImage3]);
 
   // When a result is moved to a folder, persist to IndexedDB + update React state
   const handleMoveToFolder = useCallback(async (resultId: string, folderId: string | null) => {
@@ -926,6 +949,7 @@ const Index = () => {
             imageBase64,
             imageBase64_2: gltchImage2 || undefined,
             imageFilename2: gltchImage2Name || undefined,
+            imageBase64_3: (gltchImage2 && gltchImage3) || undefined,
             width: round8(Math.max(256, w)),
             height: round8(Math.max(256, h)),
             steps: 4, cfg: 1,
@@ -1595,6 +1619,45 @@ const Index = () => {
                         className="hidden"
                       />
                     </div>
+
+                    {gltchImage2 && (
+                      <div>
+                        <label className="font-mono-share text-tiny text-muted-foreground mb-1 block">{"Third image (optional)"}</label>
+                        {gltchImage3 ? (
+                          <div className="relative">
+                            <img
+                              src={gltchImage3}
+                              alt="Reference 3"
+                              className="w-full max-h-36 object-contain rounded border border-purple-500/20 bg-black/60"
+                            />
+                            <button
+                              type="button"
+                              onClick={clearGltchImage3}
+                              className="absolute top-1 right-1 p-1 bg-black/80 rounded-full text-red-400 hover:text-red-300"
+                              title="Remove third image"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => gltchImage3Ref.current?.click()}
+                            className={`w-full flex items-center justify-center gap-2 px-3 py-3 ${isStudio ? "bg-card/60" : "bg-black/60"} border border-dashed border-purple-500/30 rounded text-xs font-mono-share text-purple-400/60 hover:border-purple-400/50 hover:text-purple-300 transition-colors`}
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            Add another reference image
+                          </button>
+                        )}
+                        <input
+                          ref={gltchImage3Ref}
+                          type="file"
+                          accept="image/*,.heic,.heif,.hif,.mov,video/quicktime"
+                          onChange={handleGltchImage3}
+                          className="hidden"
+                        />
+                      </div>
+                    )}
 
                     {comfyModels.editLoras.length > 0 && (
                       <div>

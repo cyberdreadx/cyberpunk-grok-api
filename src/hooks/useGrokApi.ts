@@ -1546,6 +1546,7 @@ export function useGrokApi() {
     imageFilename?: string;
     imageBase64_2?: string;
     imageFilename2?: string;
+    imageBase64_3?: string;
     width?: number;
     height?: number;
     steps?: number;
@@ -1577,6 +1578,7 @@ export function useGrokApi() {
           imageFilename: params.imageFilename || "input.jpg",
           imageBase64_2: params.imageBase64_2,
           imageFilename2: params.imageFilename2,
+          imageBase64_3: params.imageBase64_3,
           width: params.width || 768,
           height: params.height || 768,
           steps: params.steps || 4,

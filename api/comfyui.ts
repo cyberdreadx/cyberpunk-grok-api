@@ -1338,6 +1338,7 @@ function buildFlux2KleinEditWorkflow(p: {
   negativePrompt?: string;
   imageFilename: string;
   imageFilename2?: string;
+  imageFilename3?: string;
   seed: number;
   steps?: number;
   cfg?: number;
@@ -1499,6 +1500,20 @@ function buildFlux2KleinEditWorkflow(p: {
     };
     positiveCondNode = ["213", 0];
     negativeCondNode = ["214", 0];
+  }
+
+  // Optional third reference image, chained the same way as the second.
+  if (p.imageFilename3) {
+    workflow["220"] = { class_type: "LoadImage", inputs: { image: p.imageFilename3 } };
+    workflow["221"] = {
+      class_type: "ImageScaleToTotalPixels",
+      inputs: { upscale_method: "nearest-exact", megapixels: p.megapixels || 1, resolution_steps: 1, image: ["220", 0] },
+    };
+    workflow["222"] = { class_type: "VAEEncode", inputs: { pixels: ["221", 0], vae: ["72", 0] } };
+    workflow["223"] = { class_type: "ReferenceLatent", inputs: { conditioning: positiveCondNode, latent: ["222", 0] } };
+    workflow["224"] = { class_type: "ReferenceLatent", inputs: { conditioning: negativeCondNode, latent: ["222", 0] } };
+    positiveCondNode = ["223", 0];
+    negativeCondNode = ["224", 0];
   }
 
   // Empty Flux 2 latent (dimensions derived from input image)
@@ -1996,6 +2011,7 @@ Rules:
         imageFilename: clientFilename,
         imageBase64_2,
         imageFilename2: clientFilename2,
+        imageBase64_3,
         upscale,
         sampler,
         scheduler,
@@ -2186,6 +2202,12 @@ Rules:
       // Determine image filename for workflow
       let imageFilename: string | undefined;
       let imageFilename2: string | undefined;
+      // Third reference (klein edits only). Named here, never by the client,
+      // so it cannot collide with the second image's filename on the worker.
+      let imageFilename3: string | undefined;
+      const thirdB64 = isKleinEditWorkflow(workflowType) && typeof imageBase64_3 === "string"
+        && !/^(blob:|https?:)/.test(imageBase64_3) && cleanBase64(imageBase64_3).length >= 1000
+        ? imageBase64_3 : undefined;
 
       // Reference image may arrive as a trusted URL (e.g. a creator's portrait
       // on R2/Blob — used for persona selfies/videos). Clients often can't fetch
@@ -2220,6 +2242,7 @@ Rules:
           if (imageBase64_2 || clientFilename2) {
             imageFilename2 = clientFilename2 || `input_${workflowType}_2_${Date.now()}.jpg`;
           }
+          if (thirdB64) imageFilename3 = `input_${workflowType}_3_${Date.now()}.jpg`;
           // Validate cleaned base64 is substantial enough to be a real image (>1KB)
           const cleanedLen = cleanBase64(imageB64).length;
           if (cleanedLen < 1000) {
@@ -2245,6 +2268,13 @@ Rules:
             );
           } else if (clientFilename2) {
             imageFilename2 = clientFilename2;
+          }
+          if (thirdB64) {
+            imageFilename3 = await uploadImageToLocal(
+              backend.comfyUrl!,
+              thirdB64,
+              `input_${workflowType}_3_${Date.now()}.jpg`,
+            );
           }
         }
       }
@@ -2501,6 +2531,7 @@ Output must be exactly formatted as: "***1***Prompt1***2***Prompt2***3***Prompt3
           negativePrompt: (negativePrompt || "").trim() || undefined,
           imageFilename: imageFilename!,
           imageFilename2: imageFilename2 || undefined,
+          imageFilename3: imageFilename3 || undefined,
           seed: actualSeed,
           steps: clampSteps || 20,
           cfg: clampCfg || 5,
@@ -2582,6 +2613,9 @@ Output must be exactly formatted as: "***1***Prompt1***2***Prompt2***3***Prompt3
               name: imageFilename2,
               image: cleanBase64(imageBase64_2),
             });
+          }
+          if (thirdB64 && imageFilename3) {
+            runpodInput.images.push({ name: imageFilename3, image: cleanBase64(thirdB64) });
           }
         }
 
