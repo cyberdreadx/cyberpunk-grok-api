@@ -52,6 +52,8 @@ import {
   resolveEndpoint,
   buildComfyGraph,
   fetchSourceImage,
+  fetchReferenceImages,
+  parseReferenceUrls,
   submitToRunPod,
 } from "./_lib/comfy-job";
 import { advanceJob, renderJob, type JobRow } from "./_lib/job-runner";
@@ -136,6 +138,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (needsImage && !imageUrl) {
       return res.status(400).json({ error: `image_url is required for the ${workflow} workflow` });
     }
+    const refs = parseReferenceUrls(body, workflow);
+    if (!refs.ok) return res.status(400).json({ error: (refs as { ok: false; message: string }).message });
+    const refUrls = (refs as { ok: true; urls: string[] }).urls;
 
     if (workflow === "txt2img" && !body.checkpoint) {
       const checkpoints = (process.env.COMFYUI_MODELS || "")
@@ -185,8 +190,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       imageBase64 = img.base64;
     }
 
-    const graph = buildComfyGraph({ workflow, prompt, body, imageFilename, seed, steps, cfg });
-    const submitted = await submitToRunPod(endpoint, graph, imageBase64, imageFilename);
+    const extra = await fetchReferenceImages(refUrls);
+    if (!extra.ok) {
+      await refundCredits(sql, auth.userId, split);
+      return res.status(400).json({ error: (extra as { ok: false; message: string }).message });
+    }
+    const extraImages = (extra as { ok: true; images: { name: string; image: string }[] }).images;
+
+    const graph = buildComfyGraph({
+      workflow, prompt, body, imageFilename,
+      extraImageFilenames: extraImages.map((x) => x.name), seed, steps, cfg,
+    });
+    const submitted = await submitToRunPod(endpoint, graph, imageBase64, imageFilename, extraImages);
     if (!submitted.ok) {
       await refundCredits(sql, auth.userId, split);
       return res.status(502).json({ error: `${(submitted as { ok: false; message: string }).message} Credits refunded.` });
@@ -199,7 +214,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         rp_endpoint, rp_job_id, credits_held, credits_split, seed
       ) VALUES (
         ${auth.userId}::uuid, ${auth.apiKeyId}::uuid, ${workflow}, ${kind},
-        ${JSON.stringify({ prompt, steps, cfg, image_url: imageUrl || null })}::jsonb,
+        ${JSON.stringify({ prompt, steps, cfg, image_url: imageUrl || null, reference_image_urls: refUrls.length ? refUrls : undefined })}::jsonb,
         ${endpoint}, ${submitted.rpJobId}, ${cost},
         ${JSON.stringify(split)}::jsonb, ${seed}
       )

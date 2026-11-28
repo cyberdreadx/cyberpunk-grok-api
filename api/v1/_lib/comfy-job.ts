@@ -147,6 +147,8 @@ export function buildKleinEditWorkflow(p: {
   prompt: string;
   negativePrompt?: string;
   imageFilename: string;
+  /** Additional reference images, already named as they will be uploaded. */
+  extraImageFilenames?: string[];
   seed: number;
   steps?: number;
   cfg?: number;
@@ -270,6 +272,26 @@ export function buildKleinEditWorkflow(p: {
     inputs: { conditioning: ["67", 0], latent: ["78", 0] },
   };
 
+  // Extra reference images: each one chains another ReferenceLatent pair onto
+  // the conditioning, the same way the app's second-image slot does. The
+  // output size still comes from the first image.
+  let positiveCond: [string, number] = ["77", 0];
+  let negativeCond: [string, number] = ["79", 0];
+  (p.extraImageFilenames || []).forEach((name, i) => {
+    const base = 300 + i * 10;
+    const id = (n: number) => String(base + n);
+    workflow[id(0)] = { class_type: "LoadImage", inputs: { image: name } };
+    workflow[id(1)] = {
+      class_type: "ImageScaleToTotalPixels",
+      inputs: { upscale_method: "nearest-exact", megapixels: 1, resolution_steps: 1, image: [id(0), 0] },
+    };
+    workflow[id(2)] = { class_type: "VAEEncode", inputs: { pixels: [id(1), 0], vae: ["72", 0] } };
+    workflow[id(3)] = { class_type: "ReferenceLatent", inputs: { conditioning: positiveCond, latent: [id(2), 0] } };
+    workflow[id(4)] = { class_type: "ReferenceLatent", inputs: { conditioning: negativeCond, latent: [id(2), 0] } };
+    positiveCond = [id(3), 0];
+    negativeCond = [id(4), 0];
+  });
+
   // Empty Flux 2 latent
   workflow["66"] = {
     class_type: "EmptyFlux2LatentImage",
@@ -288,8 +310,8 @@ export function buildKleinEditWorkflow(p: {
     inputs: {
       cfg: p.cfg || 5,
       model: modelSource,
-      positive: ["77", 0],
-      negative: ["79", 0],
+      positive: positiveCond,
+      negative: negativeCond,
     },
   };
 
@@ -551,6 +573,51 @@ export function workflowNeedsImage(workflow: string): boolean {
   return WORKFLOWS_NEEDING_IMAGE.includes(workflow);
 }
 
+/** Extra references allowed on top of image_url (klein only): three images in total. */
+export const MAX_EXTRA_REFERENCES = 2;
+
+/**
+ * Read `reference_image_urls` off a request body. Only the klein edit workflow
+ * takes extra references; anywhere else, sending them is an error instead of
+ * being silently dropped, so a caller is never charged for an edit that
+ * ignored half its inputs.
+ */
+export function parseReferenceUrls(
+  body: any,
+  workflow: string,
+): { ok: true; urls: string[] } | { ok: false; message: string } {
+  const raw = body?.reference_image_urls;
+  if (raw === undefined || raw === null) return { ok: true, urls: [] };
+  if (!Array.isArray(raw) || raw.some((u) => typeof u !== "string" || !u.trim())) {
+    return { ok: false, message: "reference_image_urls must be an array of HTTPS image URLs" };
+  }
+  if (raw.length === 0) return { ok: true, urls: [] };
+  if (workflow !== "klein") {
+    return { ok: false, message: "reference_image_urls is only supported by the klein workflow" };
+  }
+  if (raw.length > MAX_EXTRA_REFERENCES) {
+    return { ok: false, message: `reference_image_urls accepts at most ${MAX_EXTRA_REFERENCES} images (3 with image_url)` };
+  }
+  return { ok: true, urls: raw.map((u: string) => u.trim()) };
+}
+
+/** Fetch the extra references, in order. Fails on the first one that cannot be used. */
+export async function fetchReferenceImages(
+  urls: string[],
+): Promise<{ ok: true; images: { name: string; image: string }[] } | { ok: false; message: string }> {
+  const stamp = Date.now();
+  const images: { name: string; image: string }[] = [];
+  for (let i = 0; i < urls.length; i++) {
+    const img = await fetchSourceImage(urls[i]);
+    if (!img.ok) {
+      const message = (img as { ok: false; message: string }).message.replace(/image_url/g, `reference_image_urls[${i}]`);
+      return { ok: false, message };
+    }
+    images.push({ name: `api_input_${stamp}_ref${i + 1}.jpg`, image: img.base64 });
+  }
+  return { ok: true, images };
+}
+
 /**
  * Turn a validated request into the ComfyUI graph to run.
  *
@@ -562,11 +629,12 @@ export function buildComfyGraph(o: {
   prompt: string;
   body: any;
   imageFilename: string;
+  extraImageFilenames?: string[];
   seed: number;
   steps: number;
   cfg: number;
 }): Record<string, any> {
-  const { workflow, prompt, body, imageFilename, seed, steps, cfg } = o;
+  const { workflow, prompt, body, imageFilename, extraImageFilenames, seed, steps, cfg } = o;
   const clamp = (v: any, lo: number, hi: number, dflt: number) =>
     Math.min(hi, Math.max(lo, Number(v) || dflt));
 
@@ -579,7 +647,7 @@ export function buildComfyGraph(o: {
     return buildKleinEditWorkflow({
       prompt,
       negativePrompt: body.negative_prompt || undefined,
-      imageFilename, seed, steps, cfg, loras,
+      imageFilename, extraImageFilenames, seed, steps, cfg, loras,
     });
   }
 
@@ -681,11 +749,12 @@ export async function submitToRunPod(
   graph: Record<string, any>,
   imageBase64?: string,
   imageFilename?: string,
+  extraImages: { name: string; image: string }[] = [],
 ): Promise<{ ok: true; rpJobId: string } | { ok: false; message: string }> {
   const apiKey = process.env.RUNPOD_API_KEY || "";
   const payload: any = { input: { workflow: graph } };
   if (imageBase64 && imageFilename) {
-    payload.input.images = [{ name: imageFilename, image: imageBase64 }];
+    payload.input.images = [{ name: imageFilename, image: imageBase64 }, ...extraImages];
   }
   try {
     const resp = await fetch(`${RUNPOD_API_BASE}/${endpoint}/run`, {

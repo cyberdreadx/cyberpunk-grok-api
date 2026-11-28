@@ -436,6 +436,12 @@ export default function ApiDocs() {
                           <td className="py-1.5">Required for klein, gltch-wan and wan-video</td>
                         </tr>
                         <tr className="border-b border-primary/5">
+                          <td className="py-1.5 pr-3 text-primary">reference_image_urls</td>
+                          <td className="py-1.5 pr-3">string[]</td>
+                          <td className="py-1.5 pr-3">—</td>
+                          <td className="py-1.5">klein only. Up to 2 extra reference images (3 with image_url). Output size follows image_url</td>
+                        </tr>
+                        <tr className="border-b border-primary/5">
                           <td className="py-1.5 pr-3 text-primary">width / height</td>
                           <td className="py-1.5 pr-3">integer</td>
                           <td className="py-1.5 pr-3">832×1216</td>

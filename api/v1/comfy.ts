@@ -8,6 +8,7 @@
  *   workflow: "klein" | "gltch-wan" | "zimage" | "wan-video" | "txt2img"
  *             (default "klein")
  *   image_url?: string (required for klein, gltch-wan, wan-video)
+ *   reference_image_urls?: string[] (klein only; up to 2 extra reference images)
  *   width?: number (256-2048, default 832)
  *   height?: number (256-2048, default 1216; video defaults 832x480, caps 1024)
  *   steps?: number (1-100, default 20)
@@ -53,6 +54,8 @@ import {
   buildGltchWanWorkflow,
   buildGltchWanSimpleWorkflow,
   buildZimageTurboWorkflow,
+  fetchReferenceImages,
+  parseReferenceUrls,
 } from "./_lib/comfy-job";
 
 export const config = {
@@ -142,6 +145,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (needsImage && !imageUrl) {
       return res.status(400).json({ error: `image_url is required for ${workflowType} workflow` });
     }
+    const refs = parseReferenceUrls(body, workflowType);
+    if (!refs.ok) return res.status(400).json({ error: (refs as { ok: false; message: string }).message });
+    const refUrls = (refs as { ok: true; urls: string[] }).urls;
 
     if (workflowType === "txt2img" && !body.checkpoint) {
       const modelsEnv = process.env.COMFYUI_MODELS || "";
@@ -184,6 +190,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    const extra = await fetchReferenceImages(refUrls);
+    if (!extra.ok) {
+      await refundCredits(sql, auth.userId, d);
+      return res.status(400).json({ error: (extra as { ok: false; message: string }).message });
+    }
+    const extraImages = (extra as { ok: true; images: { name: string; image: string }[] }).images;
+
     // Build the actual ComfyUI workflow JSON
     let comfyWorkflow: Record<string, any>;
     const isVideo = workflowType === "wan-video" || workflowType === "gltch-wan";
@@ -198,6 +211,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         prompt,
         negativePrompt: body.negative_prompt || undefined,
         imageFilename,
+        extraImageFilenames: extraImages.map((x) => x.name),
         seed,
         steps,
         cfg,
@@ -279,6 +293,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (imageBase64) {
       runpodPayload.input.images = [
         { name: imageFilename, image: imageBase64 },
+        ...extraImages,
       ];
     }
 
