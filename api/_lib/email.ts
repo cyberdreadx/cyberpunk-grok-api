@@ -1010,6 +1010,45 @@ export async function sendPayoutRequestedAdminEmail(
   await logEmail(to, "payout_requested", "sent", data?.id);
 }
 
+/**
+ * Tell the admin an instant payout already went out. Stripe and XRGE payouts
+ * skip the approval queue, so without this real money leaves the platform
+ * balance with no signal to the owner.
+ */
+export async function sendInstantPayoutAdminEmail(
+  to: string,
+  info: { username: string; amountCents: number; method: "stripe" | "xrge"; detail: string; requestId: string },
+): Promise<void> {
+  const fromAddress = getFromAddress();
+  const label = info.method === "stripe" ? "Stripe transfer" : "XRGE conversion";
+  const { data, error } = await getResend().emails.send({
+    from: `GLTCHRunner <${fromAddress}>`,
+    to: [to],
+    subject: `Instant payout sent: ${fmtUsd(info.amountCents)} (${info.method}) — @${info.username}`,
+    html: `
+      <div style="font-family: 'Courier New', monospace; background: #0a0a0f; color: #e0e0e0; padding: 32px; max-width: 480px; margin: 0 auto;">
+        <div style="border: 1px solid #00f0ff33; padding: 24px; border-radius: 4px;">
+          <h1 style="color: #00f0ff; font-size: 16px; letter-spacing: 3px; margin: 0 0 16px;">INSTANT PAYOUT SENT</h1>
+          <p style="font-size: 14px; color: #e0e0e0; margin: 0 0 8px;">@${info.username} withdrew instantly. No approval was needed; this is already done.</p>
+          <table style="font-size: 13px; color: #b0b0b0; line-height: 1.9; margin: 0 0 20px;">
+            <tr><td style="color:#666;padding-right:12px;">Amount</td><td style="color:#39ff14;">${fmtUsd(info.amountCents)}</td></tr>
+            <tr><td style="color:#666;padding-right:12px;">Method</td><td>${label}</td></tr>
+            <tr><td style="color:#666;padding-right:12px;vertical-align:top;">Details</td><td>${(info.detail || "—").replace(/</g, "&lt;")}</td></tr>
+          </table>
+          <a href="https://grokrunner.gltch.app/admin" style="display:inline-block; background:#00f0ff22; border:1px solid #00f0ff55; color:#00f0ff; text-decoration:none; padding:12px 28px; border-radius:4px; font-size:12px; letter-spacing:2px;">OPEN ADMIN →</a>
+          <p style="font-size: 11px; color: #555; margin: 18px 0 0;">Payout ${info.requestId}</p>
+        </div>
+      </div>
+    `,
+  });
+  if (error) {
+    await logEmail(to, "payout_instant", "failed", null, error.message);
+    console.error("[email] instant payout:", error.message);
+    return;
+  }
+  await logEmail(to, "payout_instant", "sent", data?.id);
+}
+
 /** Notify the creator that their payout was marked paid. */
 export async function sendPayoutPaidEmail(to: string, info: { amountCents: number; method: string }): Promise<void> {
   const fromAddress = getFromAddress();

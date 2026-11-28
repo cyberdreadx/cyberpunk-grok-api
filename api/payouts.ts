@@ -5,11 +5,25 @@ import { getUserFromRequest, ADMIN_EMAIL } from "./_lib/auth";
 import { checkRateLimit } from "./_lib/ratelimit";
 import { fetchXrgePrice } from "./_lib/xrge";
 import { isVerified, VERIFICATION_REQUIRED_MESSAGE } from "./_lib/verifiedGate";
-import { sendPayoutRequestedAdminEmail, sendPayoutPaidEmail, sendPayoutRejectedEmail } from "./_lib/email";
+import { sendPayoutRequestedAdminEmail, sendInstantPayoutAdminEmail, sendPayoutPaidEmail, sendPayoutRejectedEmail } from "./_lib/email";
 
 const MIN_PAYOUT_CENTS = 2500; // $25
 const MIN_XRGE_PAYOUT_CENTS = 100; // $1 min for instant XRGE
 const MIN_STRIPE_PAYOUT_CENTS = 500; // $5 min for instant Stripe Connect transfer
+
+// Instant payouts never reach the approval queue, so email the owner after the
+// fact. Best-effort and not awaited: the money has already moved, and a mail
+// failure must not turn a successful payout into an error for the user.
+function alertInstantPayout(sql: any, userId: string, info: { amountCents: number; method: "stripe" | "xrge"; detail: string; requestId: string }) {
+  (async () => {
+    const [prof] = await sql`
+      SELECT COALESCE(p.username, LEFT(u.email, 3) || '***') AS username
+      FROM users u LEFT JOIN profiles p ON p.user_id = u.id
+      WHERE u.id = ${userId}::uuid
+    `;
+    await sendInstantPayoutAdminEmail(ADMIN_EMAIL, { username: prof?.username || "creator", ...info });
+  })().catch((e: any) => console.error("[payouts] instant alert failed:", e?.message));
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -153,6 +167,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             VALUES (${auth.userId}::uuid, ${amount}, 'stripe', ${"Stripe transfer " + transfer.id}, 'paid', now(), now())
             RETURNING id
           `;
+          alertInstantPayout(sql, auth.userId, { amountCents: amount, method: "stripe", detail: `Transfer ${transfer.id} to ${acctId}`, requestId: row.id });
           return res.status(200).json({ id: row.id, instant: true, method: "stripe", transferId: transfer.id, amountCents: amount });
         } catch (e: any) {
           // Refund the deduction — transfer never went through.
@@ -202,6 +217,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(402).json({ error: "Insufficient cash balance (race condition)" });
         }
 
+        alertInstantPayout(sql, auth.userId, {
+          amountCents: amount, method: "xrge", requestId: result.payout_id,
+          detail: `${xrgeAmount.toFixed(4)} XRGE at $${xrgeRate} each, added to their XRGE bank`,
+        });
         return res.status(200).json({
           id: result.payout_id,
           instant: true,
