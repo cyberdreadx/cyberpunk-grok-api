@@ -226,6 +226,24 @@ export default function AmbassadorPage() {
             <Stat icon={TrendingUp} label="Revenue driven" value={money(stats.attributedGrossCents)} accent="text-secondary" />
           </div>
 
+          <div className="space-y-1.5">
+            <Button
+              onClick={() => navigate("/profile", { state: { withdraw: true } })}
+              disabled={stats.withdrawableCents < 100}
+              className="w-full bg-green-500 hover:bg-green-400 text-black font-semibold gap-2"
+            >
+              <Send className="w-4 h-4" />
+              {stats.withdrawableCents >= 100 ? `Withdraw ${money(stats.withdrawableCents)}` : "Withdraw"}
+            </Button>
+            <p className="text-tiny text-muted-foreground text-center">
+              {stats.withdrawableCents >= 100
+                ? "Opens the payout form on your profile. ID verification is required before the first payout."
+                : stats.nextReleaseAt
+                  ? `Nothing to withdraw yet. Your next release is ${new Date(stats.nextReleaseAt).toLocaleDateString()}.`
+                  : "Nothing to withdraw yet. The minimum payout is $1.00."}
+            </p>
+          </div>
+
           <Card className="p-4 border-border bg-card space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <Link2 className="w-4 h-4 text-primary" /> Your ambassador link
@@ -327,9 +345,6 @@ export default function AmbassadorPage() {
           <Card className="p-4 border-border bg-card space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">Your customers</h2>
-              <Button size="sm" variant="ghost" className="h-7 text-tiny gap-1" onClick={() => navigate("/profile")}>
-                <Send className="w-3 h-3" /> Withdraw
-              </Button>
             </div>
             {referees.length === 0 ? (
               <p className="text-xs text-muted-foreground py-4 text-center">

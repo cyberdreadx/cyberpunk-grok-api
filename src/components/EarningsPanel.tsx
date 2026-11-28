@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { apiFetch } from "@/lib/api";
 import { DollarSign, Coins, Heart, TrendingUp, Loader2, Wallet, ArrowDownToLine, Zap, BadgeCheck, ShieldAlert, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,20 @@ const EarningsPanel: React.FC = () => {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  // Arriving from the ambassador dashboard's Withdraw button: the profile tab
+  // stays mounted between visits, so refetch (commission may have released
+  // since), open the form and bring the panel into view.
+  const location = useLocation();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const wantsWithdraw = location.pathname === "/profile" && !!(location.state as any)?.withdraw;
+  useEffect(() => {
+    if (!wantsWithdraw) return;
+    fetchData().then(() => {
+      setShowWithdraw(true);
+      setTimeout(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    });
+  }, [wantsWithdraw, location.key, fetchData]);
+
   const needsDetails = !["xrge", "stripe"].includes(withdrawMethod);
 
   const handleWithdraw = async () => {
@@ -160,14 +175,17 @@ const EarningsPanel: React.FC = () => {
 
   // Show verification CTA even with no earnings yet — but only if user is unverified.
   // Hide entirely only when both no earnings AND already verified (nothing useful to show).
-  const noEarnings = !data || (data.summary.postUnlocks === 0 && data.summary.storyUnlocks === 0 && data.summary.xrgeUnlocks === 0 && (data.summary.chatEarningsCents || 0) === 0);
+  const noEarnings = !data || (data.summary.postUnlocks === 0 && data.summary.storyUnlocks === 0 && data.summary.xrgeUnlocks === 0 && (data.summary.chatEarningsCents || 0) === 0
+    // Ambassador commission lands in the cash balance with no posts or unlocks
+    // behind it. Without this the panel hid itself and the money was stranded.
+    && (data.summary.cashBalanceCents || 0) === 0);
   if (noEarnings && isVerified) {
     return null;
   }
   if (noEarnings) {
     // Render JUST the verification banner
     return (
-      <div className="bg-card/60 border border-border/40 rounded-lg p-4 space-y-3">
+      <div ref={panelRef} className="bg-card/60 border border-border/40 rounded-lg p-4 space-y-3">
         <div className="bg-primary/5 border border-primary/30 rounded-md p-3 space-y-2">
           <div className="flex items-start gap-2">
             <ShieldAlert className="w-4 h-4 text-primary shrink-0 mt-0.5" />
@@ -214,7 +232,7 @@ const EarningsPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-card/60 border border-border/40 rounded-lg p-4 space-y-4">
+    <div ref={panelRef} className="scroll-mt-20 bg-card/60 border border-border/40 rounded-lg p-4 space-y-4">
       <h2 className="font-orbitron text-xs text-muted-foreground tracking-widest flex items-center gap-2">
         <TrendingUp className="w-3.5 h-3.5" /> CREATOR EARNINGS
         {isVerified && <BadgeCheck className="w-3.5 h-3.5 text-primary" />}
@@ -360,7 +378,7 @@ const EarningsPanel: React.FC = () => {
       )}
 
       {/* Withdraw form */}
-      {showWithdraw && (
+      {showWithdraw && isVerified && !hasPending && (
         <div className="bg-background/50 border border-border/30 rounded-md p-3 space-y-3">
           <h3 className="font-mono-share text-tiny text-muted-foreground tracking-widest">Withdraw funds</h3>
 
