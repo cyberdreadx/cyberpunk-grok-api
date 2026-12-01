@@ -186,12 +186,31 @@ function forced(pool: PoolName): boolean {
   return (process.env.VAST_FORCE_POOLS || "").split(",").map((s) => s.trim()).includes(pool);
 }
 
+/**
+ * The model a pool's workflow is configured to load must be among the files
+ * its machines download. LTX takes its UNet from LTX_UNET, so changing that
+ * env var without re-running scripts/vast-sync-models.mts leaves Vast machines
+ * holding only the old file, and every job sent there dies at validation
+ * ("unet_name ... not in list"). Missing → keep the job on RunPod instead.
+ */
+export async function poolModelsCurrent(pool: PoolName): Promise<boolean> {
+  if (pool !== "ltx") return true;
+  const unet = (process.env.LTX_UNET || "").trim();
+  if (!unet) return true; // stock file, part of the pool's base list
+  const sql = getDb();
+  const rows = await sql`SELECT 1 FROM vast_models
+    WHERE pool = ${pool} AND (path = ${unet} OR path LIKE ${"%/" + unet}) LIMIT 1`;
+  if (!rows.length) console.warn(`[vast] ${pool}: ${unet} is not synced to R2 — not routing to Vast (run scripts/vast-sync-models.mts --pool=${pool} --apply)`);
+  return rows.length > 0;
+}
+
 /** Should a new job for this endpoint go to Vast? */
 export async function shouldOverflow(endpointId: string): Promise<PoolName | null> {
   const pool = poolForEndpoint(endpointId);
   if (!pool || !enabledPools().includes(pool)) return null;
   await ensureVastTables();
   if (!(await poolHasLiveWorker(pool))) return null;
+  if (!(await poolModelsCurrent(pool))) return null;
   if (forced(pool)) return pool;
   return isShort(await runpodHealth(endpointId)) ? pool : null;
 }
@@ -433,7 +452,8 @@ export async function scaleTick(): Promise<Record<string, unknown>> {
     // Never rent a machine that can't boot: its models must be in R2 first
     // (scripts/vast-sync-models.mts). Otherwise it burns GPU time until the
     // boot timeout kills it.
-    const synced = Number(((await sql`SELECT COUNT(*)::int n FROM vast_models WHERE pool = ${pool}`) as any[])[0].n) > 0;
+    const synced = Number(((await sql`SELECT COUNT(*)::int n FROM vast_models WHERE pool = ${pool}`) as any[])[0].n) > 0
+      && (await poolModelsCurrent(pool));
     entry.modelsSynced = synced;
 
     // Circuit breaker: a machine that never boots costs up to VAST_BOOT_MINUTES

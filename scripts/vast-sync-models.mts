@@ -61,11 +61,19 @@ const POOL_FILES: Record<PoolName, string[]> = {
     "RealESRGAN_x2plus.pth",
     ...env("COMFYUI_VIDEO_LORAS"),
   ],
+  // LTX reads its filenames from LTX_* env vars (buildLtxWorkflow in
+  // api/comfyui.ts), so the pool has to follow them: with LTX_UNET pointed at a
+  // fine-tune, a machine that only holds the stock file fails every job at
+  // validation with "unet_name ... not in list". The stock files stay listed so
+  // unsetting an override doesn't strand the pool.
   ltx: [
     "ltx-2-3-22b-dev-Q4_K_M.gguf", "gemma_3_12B_it_fp4_mixed.safetensors",
     "ltx-2.3_text_projection_bf16.safetensors", "LTX23_video_vae_bf16.safetensors",
     "LTX23_audio_vae_bf16.safetensors",
     "ltx-2.3-22b-distilled-lora-dynamic_fro09_avg_rank_105_bf16.safetensors",
+    ...env("LTX_UNET"), ...env("LTX_CLIP1"), ...env("LTX_CLIP2"),
+    ...env("LTX_VIDEO_VAE"), ...env("LTX_AUDIO_VAE"),
+    ...env("LTX_DISTILL_LORA").filter((f) => f.toLowerCase() !== "none"),
     ...env("COMFYUI_LTX_LORAS"),
   ],
 };
