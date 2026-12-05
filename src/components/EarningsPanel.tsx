@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { apiFetch } from "@/lib/api";
 import { DollarSign, Coins, Heart, TrendingUp, Loader2, Wallet, ArrowDownToLine, Zap, BadgeCheck, ShieldAlert, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,7 @@ interface ConnectStatus {
   payoutsEnabled: boolean;
   detailsSubmitted: boolean;
   chargesEnabled: boolean;
+  requirementsDue?: number;
 }
 
 const EarningsPanel: React.FC = () => {
@@ -92,6 +93,7 @@ const EarningsPanel: React.FC = () => {
       setData(earnings);
       setPayoutData(payouts);
       setConnect(connectStatus);
+      return connectStatus;
     } catch {
       // silently fail
     } finally {
@@ -165,6 +167,39 @@ const EarningsPanel: React.FC = () => {
     }
   };
 
+  // Coming back from Stripe's bank setup. Stripe sends people to
+  // ?connect=done when they leave the flow (finished or not) and to
+  // ?connect=refresh when the link expired or was already used. Without this
+  // the page looked untouched and they were left to start over.
+  const navigate = useNavigate();
+  const connectReturn = location.pathname === "/profile" ? new URLSearchParams(location.search).get("connect") : null;
+  const handledConnectReturn = useRef(false);
+  useEffect(() => {
+    if (!connectReturn || handledConnectReturn.current) return;
+    handledConnectReturn.current = true;
+    navigate("/profile", { replace: true });
+    if (connectReturn === "refresh") {
+      // One automatic retry with a fresh link; after that, show the form.
+      let retried = false;
+      try { retried = sessionStorage.getItem("connect_refresh_retry") === "1"; sessionStorage.setItem("connect_refresh_retry", "1"); } catch { /* storage blocked */ }
+      if (!retried) { handleConnectOnboard(); return; }
+    }
+    try { sessionStorage.removeItem("connect_refresh_retry"); } catch { /* storage blocked */ }
+    fetchData().then((status) => {
+      setWithdrawMethod("stripe");
+      setShowWithdraw(true);
+      setTimeout(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      if (status?.payoutsEnabled) {
+        toast({ title: "Bank connected", description: "Enter an amount below to send your payout." });
+      } else if (status?.detailsSubmitted) {
+        toast({ title: "Stripe is checking your details", description: "This usually takes a few minutes. Come back and tap Request withdrawal." });
+      } else {
+        toast({ title: "Bank setup isn't finished", description: "Stripe still needs a few details. Tap Finish Stripe setup to pick up where you left off.", variant: "destructive" });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectReturn]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8">
@@ -178,6 +213,8 @@ const EarningsPanel: React.FC = () => {
   const noEarnings = !data || (data.summary.postUnlocks === 0 && data.summary.storyUnlocks === 0 && data.summary.xrgeUnlocks === 0 && (data.summary.chatEarningsCents || 0) === 0
     // Ambassador commission lands in the cash balance with no posts or unlocks
     // behind it. Without this the panel hid itself and the money was stranded.
+    // Same for someone who withdrew everything: keep their payout history visible.
+    && !(payoutData?.requests?.length)
     && (data.summary.cashBalanceCents || 0) === 0);
   if (noEarnings && isVerified) {
     return null;
@@ -377,6 +414,15 @@ const EarningsPanel: React.FC = () => {
         </p>
       )}
 
+      {hasPending && (() => {
+        const p = payoutData!.requests.find((r) => r.status === "pending")!;
+        return (
+          <div className="font-mono-share text-tiny text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-md p-3">
+            Your {fmtCents(p.amount_cents)} {p.method} payout is being reviewed. It's usually paid within 48 hours, and you can request another once it's done.
+          </div>
+        );
+      })()}
+
       {/* Withdraw form */}
       {showWithdraw && isVerified && !hasPending && (
         <div className="bg-background/50 border border-border/30 rounded-md p-3 space-y-3">
@@ -421,9 +467,11 @@ const EarningsPanel: React.FC = () => {
           {withdrawMethod === "stripe" && !connect?.payoutsEnabled ? (
             <div className="bg-primary/5 border border-primary/30 rounded-md p-3 space-y-2">
               <p className="font-mono-share text-tiny text-muted-foreground">
-                {connect?.enabled
-                  ? "Finish your Stripe onboarding to enable instant bank payouts."
-                  : "Connect your bank with Stripe to enable instant payouts straight to your account."}
+                {connect?.detailsSubmitted
+                  ? "Stripe is checking your details. This usually takes a few minutes — then you can send your payout here."
+                  : connect?.enabled
+                  ? `Your bank setup isn't finished${connect.requirementsDue ? ` — Stripe still needs ${connect.requirementsDue} more detail${connect.requirementsDue === 1 ? "" : "s"}` : ""}. It takes about 3 minutes: your name, date of birth, last 4 of your SSN and a bank account or debit card.`
+                  : "Connect your bank with Stripe to get paid straight to your account. It takes about 3 minutes: your name, date of birth, last 4 of your SSN and a bank account or debit card."}
               </p>
               <Button size="sm" onClick={handleConnectOnboard} disabled={connecting} className="w-full font-mono-share text-tiny">
                 <Landmark className="w-3.5 h-3.5 mr-2" />

@@ -58,6 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           payoutsEnabled: !!acct.payouts_enabled,
           detailsSubmitted: !!acct.details_submitted,
           chargesEnabled: !!acct.charges_enabled,
+          requirementsDue: acct.requirements?.currently_due?.length || 0,
         });
       } catch (e: any) {
         console.error("[connect] retrieve:", e?.message);
@@ -75,6 +76,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ error: VERIFICATION_REQUIRED_MESSAGE, code: "VERIFICATION_REQUIRED" });
       }
 
+      // Prefill the "business" questions so Stripe doesn't ask a creator for a
+      // company website and industry — that step is where people give up.
+      const [prof] = await sql`SELECT username FROM profiles WHERE user_id = ${auth.userId}::uuid`;
+      const businessProfile = {
+        url: prof?.username ? `${APP_URL}/profile/${encodeURIComponent(prof.username)}` : APP_URL,
+        mcc: "5815",
+        product_description: "Creator and referral earnings paid out by GLTCH Runner",
+      };
+
+      if (accountId) {
+        // Accounts opened before the prefill existed: fill it in if onboarding isn't done.
+        await stripe.accounts.retrieve(accountId)
+          .then((a) => (a.details_submitted ? null : stripe.accounts.update(accountId!, { business_profile: businessProfile })))
+          .catch((e: any) => console.error("[connect] prefill:", e?.message));
+      }
+
       if (!accountId) {
         const acct = await stripe.accounts.create({
           type: "express",
@@ -82,6 +99,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           email: user?.email || undefined,
           capabilities: { transfers: { requested: true } },
           business_type: "individual",
+          business_profile: businessProfile,
           metadata: { userId: auth.userId },
         });
         accountId = acct.id;
