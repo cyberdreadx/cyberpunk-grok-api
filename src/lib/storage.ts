@@ -34,6 +34,7 @@ interface GrokResult {
 }
 
 import { apiUrl } from "@/lib/api";
+import { clearThumbs, deleteThumbs } from "@/lib/thumbs";
 
 const DB_NAME = "grok-media-db";
 const DB_VERSION = 3;
@@ -388,7 +389,7 @@ export async function deleteStoredResult(id: string): Promise<{ urls: string[] }
       if (rec?.url && /^https?:\/\//i.test(rec.url)) urls.push(rec.url);
       store.delete(id);
     };
-    tx.oncomplete = () => { db.close(); resolve({ urls }); };
+    tx.oncomplete = () => { db.close(); void deleteThumbs([id]); resolve({ urls }); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   });
 }
@@ -410,7 +411,7 @@ export async function clearStoredResults(): Promise<{ urls: string[] }> {
       }
       store.clear();
     };
-    tx.oncomplete = () => { db.close(); resolve({ urls }); };
+    tx.oncomplete = () => { db.close(); void clearThumbs(); resolve({ urls }); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   });
 }
@@ -506,7 +507,7 @@ export async function deleteStoredResults(ids: string[]): Promise<{ urls: string
         store.delete(id);
       };
     }
-    tx.oncomplete = () => { db.close(); resolve({ urls }); };
+    tx.oncomplete = () => { db.close(); void deleteThumbs(ids); resolve({ urls }); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   });
 }
@@ -533,7 +534,7 @@ export async function emptyTrash(): Promise<{ deletedIds: string[]; urls: string
         store.delete(rec.id);
       }
     };
-    tx.oncomplete = () => { db.close(); resolve({ deletedIds, urls }); };
+    tx.oncomplete = () => { db.close(); void deleteThumbs(deletedIds); resolve({ deletedIds, urls }); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   });
 }
