@@ -118,6 +118,8 @@ export function ensureVastTables(): Promise<void> {
         updated_at timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (pool, path)
       )`;
+      // The model paths a machine was handed at boot (see instanceHasRequiredModel).
+      await sql`ALTER TABLE vast_instances ADD COLUMN IF NOT EXISTS manifest jsonb`;
     })().catch((e) => { tablesReady = null; throw e; });
   }
   return tablesReady;
@@ -174,11 +176,33 @@ export function isShort(h: Health | null): boolean {
   return available === 0 && (w.throttled ?? 0) > 0;
 }
 
+/** The model file a pool's workflow is configured to load, when it is not the stock one. */
+function requiredModel(pool: PoolName): string | null {
+  if (pool !== "ltx") return null;
+  return (process.env.LTX_UNET || "").trim() || null;
+}
+
+/**
+ * A machine downloads its models ONCE, at boot, from the manifest it was
+ * handed. One that booted before the configured UNet was synced (or before
+ * LTX_UNET changed) still looks "ready" but does not hold the file, and every
+ * job it claims dies with "unet_name ... not in list" — while the same job on a
+ * newer machine or on RunPod works. The manifest recorded at boot says which
+ * machines are safe; a machine with no record predates this check and is
+ * treated as stale.
+ */
+export function instanceHasRequiredModel(pool: PoolName, manifest: unknown): boolean {
+  const need = requiredModel(pool);
+  if (!need) return true;
+  if (!Array.isArray(manifest)) return false;
+  return manifest.some((p) => typeof p === "string" && (p === need || p.endsWith(`/${need}`)));
+}
+
 async function poolHasLiveWorker(pool: PoolName): Promise<boolean> {
   const sql = getDb();
-  const rows = await sql`SELECT 1 FROM vast_instances
-    WHERE pool = ${pool} AND status = 'ready' AND last_seen_at > now() - interval '90 seconds' LIMIT 1`;
-  return rows.length > 0;
+  const rows = (await sql`SELECT manifest FROM vast_instances
+    WHERE pool = ${pool} AND status = 'ready' AND last_seen_at > now() - interval '90 seconds'`) as any[];
+  return rows.some((r) => instanceHasRequiredModel(pool, r.manifest));
 }
 
 /** Overflow forced on (testing) via VAST_FORCE_POOLS=image,ltx */
@@ -262,6 +286,11 @@ export async function cancelVastJob(id: string): Promise<Record<string, unknown>
 /** Worker side: claim the oldest queued job for this pool. */
 export async function claimVastJob(pool: PoolName, label: string): Promise<{ id: string; input: unknown } | null> {
   const sql = getDb();
+  // A machine without the configured model takes no work; the scaler retires it.
+  if (requiredModel(pool)) {
+    const me = (await sql`SELECT manifest FROM vast_instances WHERE label = ${label}`) as any[];
+    if (!instanceHasRequiredModel(pool, me[0]?.manifest)) return null;
+  }
   const rows = await sql`
     UPDATE vast_jobs SET status = 'IN_PROGRESS', worker = ${label}, started_at = now()
     WHERE id = (
@@ -509,7 +538,10 @@ export async function scaleTick(): Promise<Record<string, unknown>> {
       const idleFor = (Date.now() - lastWork) / 60_000;
       const busy = Number(((await sql`SELECT COUNT(*)::int n FROM vast_jobs WHERE worker = ${m.label} AND status = 'IN_PROGRESS'`) as any[])[0].n) > 0;
       let why = "";
-      if (m.status !== "ready" && ageMin > bootMin) why = `never became ready in ${bootMin} min`;
+      // Booted before the configured model was synced: it can only fail jobs.
+      // Machines still booting are left alone — their manifest may not be recorded yet.
+      if (m.status === "ready" && !busy && !instanceHasRequiredModel(pool, m.manifest)) why = `missing ${requiredModel(pool)} (booted before it was synced)`;
+      else if (m.status !== "ready" && ageMin > bootMin) why = `never became ready in ${bootMin} min`;
       else if (m.status === "ready" && m.last_seen_at && Date.now() - +new Date(m.last_seen_at) > 5 * 60_000) why = "stopped checking in";
       else if (m.status === "ready" && !short && !busy && queued === 0 && idleFor >= idleMin) why = `idle ${Math.round(idleFor)} min, RunPod healthy`;
       if (!why) continue;

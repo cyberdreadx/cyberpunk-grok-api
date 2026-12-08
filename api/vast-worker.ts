@@ -37,6 +37,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (action === "manifest") {
     const models = (await sql`SELECT path, r2_key, size_bytes FROM vast_models WHERE pool = ${pool} ORDER BY path`) as any[];
+    // Remember what this machine was told to download: it fatals unless it gets
+    // every file, so a ready machine holds exactly this list.
+    await sql`UPDATE vast_instances SET manifest = ${JSON.stringify(models.map((m) => m.path))}::jsonb WHERE label = ${label}`;
     const out = await Promise.all(models.map(async (m) => ({
       path: m.path,
       size: m.size_bytes == null ? null : Number(m.size_bytes),
