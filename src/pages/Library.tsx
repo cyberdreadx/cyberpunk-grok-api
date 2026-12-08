@@ -8,7 +8,7 @@ import MobileCreditsPill from "@/components/MobileCreditsPill";
 import StoreOverlay from "@/components/StoreOverlay";
 import PreferencesDialog from "@/components/PreferencesDialog";
 import GlitchText from "@/components/GlitchText";
-import ResultsGrid from "@/components/ResultsGrid";
+import ResultsGrid, { FOLDER_PINS_CHANGED, folderHasPin } from "@/components/ResultsGrid";
 import HowToUseDialog from "@/components/HowToUseDialog";
 import ChangelogDialog from "@/components/ChangelogDialog";
 import LegalDialog from "@/components/LegalDialog";
@@ -153,9 +153,22 @@ const Library: React.FC = () => {
     return filtered;
   }, [results, typeFilter, searchQuery]);
 
-  // Stats
-  const totalImages = results.filter(r => r.type === "image" && r.folderId !== "__trash").length;
-  const totalVideos = results.filter(r => r.type === "video" && r.folderId !== "__trash").length;
+  // Stats — like the ALL view, these leave out the trash and anything in a
+  // locked folder (PIN-protected or in the vault), so the totals do not give
+  // away how much is hidden. PINs live in localStorage; the event re-renders
+  // this page when one is set or removed.
+  const [, bumpPins] = useState(0);
+  useEffect(() => {
+    const onPins = () => bumpPins((n) => n + 1);
+    window.addEventListener(FOLDER_PINS_CHANGED, onPins);
+    return () => window.removeEventListener(FOLDER_PINS_CHANGED, onPins);
+  }, []);
+  const lockedFolderIds = new Set(
+    foldersHook.folders.filter((f) => f.hidden || folderHasPin(f.id)).map((f) => f.id),
+  );
+  const counted = results.filter(r => r.folderId !== "__trash" && !(r.folderId && lockedFolderIds.has(r.folderId)));
+  const totalImages = counted.filter(r => r.type === "image").length;
+  const totalVideos = counted.filter(r => r.type === "video").length;
   const totalFolders = foldersHook.folders.length;
 
   return (

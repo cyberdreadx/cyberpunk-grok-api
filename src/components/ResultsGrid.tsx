@@ -61,11 +61,15 @@ function loadPinHashes(): Record<string, string> {
   }
 }
 
+/** Fired on window whenever a folder PIN is set or removed. */
+export const FOLDER_PINS_CHANGED = "folder-pins-changed";
+
 function savePinHashes(pins: Record<string, string>) {
   localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify(pins));
+  window.dispatchEvent(new Event(FOLDER_PINS_CHANGED));
 }
 
-function folderHasPin(folderId: string): boolean {
+export function folderHasPin(folderId: string): boolean {
   return !!loadPinHashes()[folderId];
 }
 
@@ -1257,17 +1261,29 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
   }, [selectedFilter, exitSelectMode]);
 
   // Filter results based on selected folder (trash excluded from "all" and "unfiled")
+  // Folders whose contents stay out of the ALL view: PIN-protected ones and
+  // those moved into the locked-folder vault. Their items are only shown by
+  // opening the folder itself (which asks for the PIN), even after it has been
+  // unlocked this session. pinDialog is a dependency because PINs live in
+  // localStorage and it is what changes when one is set or removed.
+  const lockedFolderIds = React.useMemo(
+    () => new Set(folders.filter((f) => f.hidden || folderHasPin(f.id)).map((f) => f.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [folders, pinDialog],
+  );
+
   const filteredResults = React.useMemo(() => {
     if (selectedFilter === "none") return [];
     if (selectedFilter === "__trash") return results.filter((r) => r.folderId === "__trash");
-    if (selectedFilter === "all") return results.filter((r) => r.folderId !== "__trash");
+    if (selectedFilter === "all") return results.filter((r) => r.folderId !== "__trash" && !(r.folderId && lockedFolderIds.has(r.folderId)));
     if (selectedFilter === "unfiled") return results.filter((r) => !r.folderId || r.folderId === "");
     return results.filter((r) => r.folderId === selectedFilter);
-  }, [results, selectedFilter]);
+  }, [results, selectedFilter, lockedFolderIds]);
 
   // Compute result counts per folder for badges
   const resultCounts = React.useMemo(() => {
-    const nonTrash = results.filter((r) => r.folderId !== "__trash");
+    // Matches what the ALL view shows: no trash, nothing from locked folders.
+    const nonTrash = results.filter((r) => r.folderId !== "__trash" && !(r.folderId && lockedFolderIds.has(r.folderId)));
     const counts: Record<string, number> = {
       __total: nonTrash.length,
       __unfiled: results.filter((r) => !r.folderId || r.folderId === "").length,
@@ -1277,7 +1293,7 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
       counts[folder.id] = results.filter((r) => r.folderId === folder.id).length;
     }
     return counts;
-  }, [results, folders]);
+  }, [results, folders, lockedFolderIds]);
 
   const expandedResult = filteredResults.find((r) => r.id === expandedId);
 
