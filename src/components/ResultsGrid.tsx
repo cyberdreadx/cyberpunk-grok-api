@@ -4,7 +4,7 @@ import { Switch } from "@/components/ui/switch";
 import { videoPosterUrl } from "@/lib/videoPoster";
 import { createPortal } from "react-dom";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Download, Maximize2, X, Trash2, ExternalLink, ChevronLeft, ChevronRight, Pencil, Film, Copy, Check, FolderPlus, FolderOpen, MoreVertical, FolderInput, Lock, LockOpen, ShieldCheck, Eye, EyeOff, ChevronDown, Send, Archive, Loader2, Link2, CheckSquare, Square, ListChecks, RotateCcw, XCircle, Search, CirclePlus, Lightbulb, Volume2, VolumeX, LayoutGrid } from "lucide-react";
+import { Download, Maximize2, X, Trash2, ExternalLink, ChevronLeft, ChevronRight, Pencil, Film, Copy, Check, FolderPlus, FolderOpen, MoreVertical, FolderInput, Lock, LockOpen, ShieldCheck, Eye, EyeOff, ChevronDown, Send, Archive, Loader2, Link2, CheckSquare, Square, ListChecks, RotateCcw, XCircle, Search, CirclePlus, Lightbulb, Volume2, VolumeX, LayoutGrid, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { isNativeApp, nativeSaveMedia } from "@/lib/nativeApp";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ import { isPermanentPublicMediaUrl, uploadPublicMedia } from "@/lib/mediaUpload"
 import { BRAND } from "@/lib/brand";
 import { apiFetch, apiUrl } from "@/lib/api";
 import { recordShareLink } from "@/lib/shareLinks";
+import { getThumbUrl, peekThumb } from "@/lib/thumbs";
 
 // ── PIN Utilities ────────────────────────────────────────────────────────
 
@@ -345,6 +346,153 @@ async function downloadMedia(url: string, type: "image" | "video"): Promise<bool
   a.click();
   document.body.removeChild(a);
   return false;
+}
+
+// ── Large-library rendering helpers ─────────────────────────────────────
+
+/** How many tiles to mount at a time; more are added as the user scrolls. */
+const GRID_PAGE_SIZE = 24;
+
+/** Tracks the Tailwind `sm` breakpoint so only ONE of the mobile / desktop
+ *  layouts is mounted. With CSS-only hiding, the hidden desktop grid still
+ *  mounted a <video> per clip on phones, and each one fetched metadata. */
+function useIsSmUp(): boolean {
+  const query = "(min-width: 640px)";
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(query).matches
+      : true,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const onChange = () => setMatches(mq.matches);
+    onChange();
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  return matches;
+}
+
+/**
+ * Grid image tile. Paints a small cached thumbnail instead of the full-size
+ * original (see lib/thumbs.ts); the original is only used if no thumbnail can
+ * be made. Until the thumbnail exists the tile is an empty box, so the first
+ * visit never decodes a page of full-resolution images at once.
+ */
+function ThumbImage({
+  id,
+  url,
+  alt,
+  className,
+  style,
+}: {
+  id: string;
+  url: string;
+  alt: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [src, setSrc] = useState<string | null | undefined>(() => peekThumb(id));
+  useEffect(() => {
+    let alive = true;
+    setSrc(peekThumb(id));
+    getThumbUrl(id, url).then((t) => { if (alive) setSrc(t); });
+    return () => { alive = false; };
+  }, [id, url]);
+
+  if (src === undefined) return <div className={className} style={style} aria-label={alt} />;
+  return (
+    <img
+      src={src ?? url}
+      alt={alt}
+      className={className}
+      style={style}
+      loading="lazy"
+      decoding="async"
+      // A thumbnail that fails to paint (evicted storage) falls back to the original.
+      onError={() => { if (src) setSrc(null); }}
+    />
+  );
+}
+
+/** Lets the browser skip layout and paint for tiles that are off screen. */
+const OFFSCREEN_TILE: React.CSSProperties = { contentVisibility: "auto", containIntrinsicSize: "auto 300px" };
+
+/**
+ * Desktop grid video tile. The <video> element only exists while the tile is
+ * near the viewport; scrolled-away tiles fall back to the poster still (or an
+ * empty box of the same height). Browsers cap live media elements and each one
+ * holds a decoder plus buffered data, so a folder with a few hundred clips
+ * could take the tab down.
+ */
+function LazyTileVideo({
+  url,
+  poster,
+  controls,
+  loop,
+}: {
+  url: string;
+  poster?: string;
+  controls: boolean;
+  loop: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const heightRef = useRef(0);
+  const [near, setNear] = useState(false);
+  const [posterOk, setPosterOk] = useState(true);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) heightRef.current = el.offsetHeight;
+        setNear(entry.isIntersecting);
+      },
+      { rootMargin: "500px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const usablePoster = poster && posterOk ? poster : undefined;
+
+  return (
+    <div
+      ref={ref}
+      className="w-full bg-black/40 flex items-center justify-center"
+      style={{ minHeight: near ? 150 : Math.max(150, heightRef.current) }}
+    >
+      {near ? (
+        <video
+          src={url}
+          poster={usablePoster}
+          className="w-full object-contain"
+          style={{ minHeight: "150px", maxHeight: "400px" }}
+          controls={controls}
+          loop={loop}
+          muted
+          playsInline
+          // @ts-ignore
+          webkit-playsinline="true"
+          preload="metadata"
+        />
+      ) : usablePoster ? (
+        <img
+          src={usablePoster}
+          alt=""
+          className="w-full object-contain"
+          style={{ maxHeight: "400px" }}
+          loading="lazy"
+          decoding="async"
+          onError={() => setPosterOk(false)}
+        />
+      ) : (
+        <Film className="w-6 h-6 text-muted-foreground/40" />
+      )}
+    </div>
+  );
 }
 
 // ── Folder Bar Component ────────────────────────────────────────────────
@@ -891,6 +1039,21 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // Sound toggle for the expanded video viewer — starts muted (autoplay), tap to unmute.
   const [expandedMuted, setExpandedMuted] = useState(true);
+  // Loop videos in the library viewers. On by default, remembered per device.
+  const [loopVideos, setLoopVideos] = useState(() => {
+    try { return localStorage.getItem("library-video-loop") !== "off"; } catch { return true; }
+  });
+  const toggleLoopVideos = useCallback(() => {
+    setLoopVideos((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("library-video-loop", next ? "on" : "off"); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  const isSmUp = useIsSmUp();
+  // Tiles are mounted a page at a time; the sentinel under the grid adds more.
+  const [visibleCount, setVisibleCount] = useState(GRID_PAGE_SIZE);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
   const [mobileIndex, setMobileIndex] = useState(0);
   /**
    * Mobile layout: "single" is the original one-at-a-time swipe carousel,
@@ -1117,6 +1280,38 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
   }, [results, folders]);
 
   const expandedResult = filteredResults.find((r) => r.id === expandedId);
+
+  // Opening a different folder starts again from the first page.
+  useEffect(() => {
+    setVisibleCount(GRID_PAGE_SIZE);
+  }, [selectedFilter, typeFilter]);
+
+  const visibleResults = React.useMemo(
+    () => filteredResults.slice(0, visibleCount),
+    [filteredResults, visibleCount],
+  );
+  const hasMoreResults = visibleCount < filteredResults.length;
+
+  // Re-created after every page so a sentinel that is still on screen (short
+  // page, tall monitor) fires again instead of stalling.
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !hasMoreResults) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisibleCount(filteredResults.length);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((c) => c + GRID_PAGE_SIZE);
+        }
+      },
+      { rootMargin: "800px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMoreResults, visibleCount, filteredResults.length, isSmUp, mobileView]);
 
   const clampedIndex = Math.min(mobileIndex, Math.max(filteredResults.length - 1, 0));
 
@@ -2106,9 +2301,9 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
 
       {/* Mobile grid — tap a tile to jump into single view at that item
           (or to toggle selection while select mode is active). */}
-      {filteredResults.length > 0 && mobileView === "grid" && (
+      {!isSmUp && filteredResults.length > 0 && mobileView === "grid" && (
         <div className="sm:hidden grid grid-cols-2 gap-2">
-          {filteredResults.map((result, idx) => (
+          {visibleResults.map((result, idx) => (
             <button
               type="button"
               key={result.id}
@@ -2122,14 +2317,14 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                   ? "border-primary ring-1 ring-primary/40"
                   : "border-border"
               }`}
+              style={OFFSCREEN_TILE}
             >
               {result.type === "image" ? (
-                <img
-                  src={result.url}
+                <ThumbImage
+                  id={result.id}
+                  url={result.url}
                   alt={result.revised_prompt || "Generated image"}
                   className="w-full h-full object-cover"
-                  loading="lazy"
-                  decoding="async"
                 />
               ) : (
                 <>
@@ -2195,7 +2390,7 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
       )}
 
       {/* Mobile swipeable carousel */}
-      {filteredResults.length > 0 && mobileView === "single" && (
+      {!isSmUp && filteredResults.length > 0 && mobileView === "single" && (
         <div className="sm:hidden">
           <div
             className="relative border border-border rounded overflow-hidden bg-card"
@@ -2217,6 +2412,7 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                 className="w-full object-contain bg-black/40"
                 style={{ maxHeight: "70vh" }}
                 controls
+                loop={loopVideos}
                 muted={expandedMuted}
                 playsInline
                 // @ts-ignore
@@ -2260,6 +2456,18 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                 aria-label={expandedMuted ? "Unmute" : "Mute"}
               >
                 {expandedMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+              </button>
+            )}
+            {currentResult?.type !== "image" && (
+              <button
+                type="button"
+                onClick={toggleLoopVideos}
+                aria-pressed={loopVideos}
+                className={`absolute top-2 right-11 z-10 rounded-full bg-black/60 p-1.5 backdrop-blur-sm transition-colors hover:bg-black/80 ${loopVideos ? "text-primary" : "text-white/50"}`}
+                title={loopVideos ? "Loop on" : "Loop off"}
+                aria-label={loopVideos ? "Turn loop off" : "Turn loop on"}
+              >
+                <Repeat className="w-4 h-4" />
               </button>
             )}
 
@@ -2396,7 +2604,7 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
           </div>
 
           {/* Dot indicators */}
-          {filteredResults.length > 1 && (
+          {filteredResults.length > 1 && filteredResults.length <= 12 && (
             <div className="flex justify-center gap-1.5 pt-2">
               {filteredResults.map((_, i) => (
                 <button
@@ -2414,8 +2622,9 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
       )}
 
       {/* Desktop grid */}
+      {isSmUp && (
       <div className="hidden sm:grid sm:grid-cols-2 md:grid-cols-3 gap-3">
-        {filteredResults.map((result, idx) => (
+        {visibleResults.map((result, idx) => (
           <div
             key={result.id}
             className={`group relative border rounded overflow-hidden bg-card transition-colors ${
@@ -2424,27 +2633,22 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                 : "border-border hover:border-primary/50"
             }`}
             onClick={selectMode ? () => toggleSelect(result.id) : undefined}
+            style={moveMenuId === result.id ? undefined : OFFSCREEN_TILE}
           >
             {result.type === "image" ? (
-              <img
-                src={result.url}
+              <ThumbImage
+                id={result.id}
+                url={result.url}
                 alt={result.revised_prompt || "Generated image"}
                 className="w-full object-contain bg-black/40"
                 style={{ minHeight: "200px", maxHeight: "400px" }}
-                loading="lazy"
-                decoding="async"
               />
             ) : (
-              <video
-                src={result.url}
-                className="w-full object-contain bg-black/40"
-                style={{ minHeight: "150px", maxHeight: "400px" }}
+              <LazyTileVideo
+                url={result.url}
+                poster={result.previewUrl || videoPosterUrl(result.url)}
                 controls={!selectMode}
-                muted
-                playsInline
-                // @ts-ignore
-                webkit-playsinline="true"
-                preload="metadata"
+                loop={loopVideos}
               />
             )}
 
@@ -2575,6 +2779,15 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
           </div>
         ))}
       </div>
+      )}
+
+      {/* Scroll sentinel — mounts the next page of tiles as it nears the viewport */}
+      {hasMoreResults && (isSmUp || mobileView === "grid") && (
+        <div ref={loadMoreRef} className="flex items-center justify-center py-4 font-mono-share text-tiny text-muted-foreground/60">
+          <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+          {visibleResults.length} / {filteredResults.length}
+        </div>
+      )}
 
       {/* Floating multi-select action bar */}
       {selectMode && selectedIds.size > 0 && (
@@ -2819,11 +3032,13 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                   className="w-full max-h-[60vh] sm:max-h-[75vh] rounded border border-border"
                   controls
                   autoPlay
+                  loop={loopVideos}
                   muted={expandedMuted}
                   playsInline
                   // @ts-ignore
                   webkit-playsinline="true"
-                  preload="metadata"
+                  poster={expandedResult.previewUrl || videoPosterUrl(expandedResult.url)}
+                  preload="auto"
                 />
                 {/* Stories-style sound toggle — videos start muted; tap to hear audio (LTX/WAN). */}
                 <button
@@ -2834,6 +3049,16 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                   aria-label={expandedMuted ? "Unmute" : "Mute"}
                 >
                   {expandedMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleLoopVideos}
+                  aria-pressed={loopVideos}
+                  className={`absolute top-2 right-12 z-10 rounded-full bg-black/60 p-2 backdrop-blur-sm transition-colors hover:bg-black/80 ${loopVideos ? "text-primary" : "text-white/50"}`}
+                  title={loopVideos ? "Loop on" : "Loop off"}
+                  aria-label={loopVideos ? "Turn loop off" : "Turn loop on"}
+                >
+                  <Repeat className="w-4 h-4" />
                 </button>
               </div>
             )}
