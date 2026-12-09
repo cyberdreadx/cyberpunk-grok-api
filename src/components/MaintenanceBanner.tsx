@@ -1,46 +1,33 @@
 /**
  * MaintenanceBanner — site-wide status strip, mounted above <Routes> in App.tsx.
  *
- * Currently announcing recovery from the 2026-09-05 generation outage: a syntax
- * error in the ComfyUI handler returned 500 on every generate call for 17h49m
- * (fix: 91fe852). 71 people hit it and got nothing but "internal server error",
- * so they deserve to be told plainly what happened and that it cost them
- * nothing — verified against usage_log, which recorded zero charges across the
- * whole window.
+ * Shows while generation is paused because the GPU account is empty, and goes
+ * away by itself once it is refilled. Nothing to switch on or off by hand: it
+ * follows the `maintenance` flag on /api/runpod-status, which is true when the
+ * balance is at zero or RunPod has just refused a job for lack of funds.
+ * Expect it to clear within about two minutes of a top-up (60s server cache
+ * plus the 60s poll).
  *
- * Two things the previous version of this banner lacked, both learned the hard
- * way:
+ * The copy says "maintenance" and nothing about billing, on purpose.
  *
- *   Dismissal persists. The old one held state in useState, so it came back on
- *   every navigation and every reload — a bar you cannot get rid of reads as
- *   broken, not as informative.
- *
- *   It expires on its own. An apology still on the site a week later is worse
- *   than no apology at all, and nobody remembers to take these down. After
- *   EXPIRES_AT it renders nothing regardless of dismissal, so removing the
- *   component is tidying rather than a deadline.
+ * Dismissal lasts for one outage. Closing it hides it until the flag clears;
+ * the next outage shows it again. It is kept in memory rather than
+ * localStorage so a stale dismissal can never hide a later outage.
  */
-import { useState } from "react";
-import { CheckCircle2, X } from "lucide-react";
-
-// Bump with the message. Reusing a key means everyone who dismissed the last
-// announcement silently never sees the next one.
-const DISMISS_KEY = "gltch-status-2026-09-06-restored";
-
-/** Stops showing itself here, whether or not anyone dismissed it. */
-const EXPIRES_AT = Date.parse("2026-09-10T00:00:00Z");
+import { useEffect, useState } from "react";
+import { Wrench, X } from "lucide-react";
+import { useRunpodStatus } from "@/hooks/useRunpodStatus";
 
 const MaintenanceBanner: React.FC = () => {
-  const [dismissed, setDismissed] = useState<boolean>(() => {
-    try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; }
-  });
+  const { maintenance } = useRunpodStatus();
+  const [dismissed, setDismissed] = useState(false);
 
-  if (dismissed || Date.now() > EXPIRES_AT) return null;
+  // Outage over: forget the dismissal so the next one is announced.
+  useEffect(() => {
+    if (!maintenance) setDismissed(false);
+  }, [maintenance]);
 
-  const dismiss = () => {
-    try { localStorage.setItem(DISMISS_KEY, "1"); } catch { /* private mode */ }
-    setDismissed(true);
-  };
+  if (!maintenance || dismissed) return null;
 
   return (
     <div
@@ -50,10 +37,9 @@ const MaintenanceBanner: React.FC = () => {
        *
        * Three fixed things own the top of a phone screen: CyberLayout's
        * terminal bar (0 to safe+28, z-30), the nav button (safe+36 to safe+72,
-       * z-40) and MobileCreditsPill (safe+36, top-right, z-55). The first
-       * version of this banner sat at z-50 starting at y=0, so the pill landed
-       * directly on top of the dismiss button and there was no way to close it
-       * on mobile.
+       * z-40) and MobileCreditsPill (safe+36, top-right, z-55). A banner at
+       * z-50 starting at y=0 puts the pill directly on top of the dismiss
+       * button, with no way to close it on mobile.
        *
        * Padding rather than margin, and z-20 rather than z-50: the bar's top
        * region is empty space that the chrome paints over, so the nav and the
@@ -67,26 +53,26 @@ const MaintenanceBanner: React.FC = () => {
       className="relative z-20 flex items-center justify-center gap-2.5 px-4 pb-2
         pt-[calc(env(safe-area-inset-top,0px)+76px)]
         sm:pt-[calc(env(safe-area-inset-top,0px)+32px)]
-        border-b border-green-500/40 bg-green-500/10 text-green-100"
+        border-b border-amber-500/40 bg-amber-500/10 text-amber-100"
     >
-      <CheckCircle2 className="h-4 w-4 shrink-0 text-green-400" />
+      <Wrench className="h-4 w-4 shrink-0 animate-pulse text-amber-400" />
 
       <p className="text-center text-xs leading-tight sm:text-xs">
-        <span className="font-orbitron tracking-widest uppercase text-green-300">
-          All systems operational
+        <span className="font-orbitron tracking-widest uppercase text-amber-300">
+          System under maintenance
         </span>
-        <span className="mx-2 hidden text-green-500/50 sm:inline">·</span>
-        <span className="block sm:inline font-mono-share text-green-100/80">
-          Generation was down for about 18 hours and is now fully restored.
-          Sorry for the trouble — no credits were charged for anything that failed.
+        <span className="mx-2 hidden text-amber-500/50 sm:inline">·</span>
+        <span className="block sm:inline font-mono-share text-amber-100/80">
+          Generation is paused for a moment and will be back to normal shortly.
+          Your credits are safe — nothing is charged while we are down.
         </span>
       </p>
 
       <button
         type="button"
-        onClick={dismiss}
+        onClick={() => setDismissed(true)}
         aria-label="Dismiss status message"
-        className="shrink-0 -m-1 rounded p-2.5 text-green-200/80 transition-colors hover:bg-green-500/20 hover:text-green-100"
+        className="shrink-0 -m-1 rounded p-2.5 text-amber-200/80 transition-colors hover:bg-amber-500/20 hover:text-amber-100"
       >
         <X className="h-4 w-4" />
       </button>

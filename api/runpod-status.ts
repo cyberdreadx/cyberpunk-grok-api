@@ -8,17 +8,23 @@
  * Thresholds are env-overridable:
  *   RUNPOD_EMPTY_USD (default 5)  — at/below = red
  *   RUNPOD_LOW_USD   (default 25) — at/below = yellow
+ *   RUNPOD_MAINTENANCE_USD (default 0.5) — at/below = maintenance banner
+ *
+ * `maintenance` is a public boolean that drives the site-wide banner. It is
+ * true when the balance is at/below RUNPOD_MAINTENANCE_USD or RunPod refused a
+ * job with 402 in the last few minutes, and clears by itself after a refill.
  */
 
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { applyCors } from "./_lib/cors";
 import { getUserFromRequest, ADMIN_EMAIL } from "./_lib/auth";
-import { getRunpodBalance, isRunpodBalanceConfigured } from "./_lib/runpod-balance";
+import { getRunpodBalance, isRunpodBalanceConfigured, gpuRecentlyUnfunded } from "./_lib/runpod-balance";
 
 type Status = "green" | "yellow" | "red" | "unknown";
 
 const EMPTY_USD = Number(process.env.RUNPOD_EMPTY_USD) || 5;
 const LOW_USD = Number(process.env.RUNPOD_LOW_USD) || 25;
+const MAINTENANCE_USD = Number(process.env.RUNPOD_MAINTENANCE_USD) || 0.5;
 
 function colorFor(balanceUsd: number): Status {
   if (balanceUsd <= EMPTY_USD) return "red";
@@ -41,20 +47,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Don't let intermediaries cache the light for long.
   res.setHeader("Cache-Control", "public, max-age=30");
 
+  // A refused submit counts even when the balance cannot be read.
+  const unfunded = gpuRecentlyUnfunded();
+
   if (!isRunpodBalanceConfigured()) {
-    return res.status(200).json({ status: "unknown" as Status, label: LABELS.unknown });
+    return res.status(200).json({ status: "unknown" as Status, label: LABELS.unknown, maintenance: unfunded });
   }
 
   const balance = await getRunpodBalance();
   if (!balance) {
-    return res.status(200).json({ status: "unknown" as Status, label: LABELS.unknown });
+    return res.status(200).json({ status: "unknown" as Status, label: LABELS.unknown, maintenance: unfunded });
   }
 
-  const status = colorFor(balance.balanceUsd);
+  const maintenance = unfunded || balance.balanceUsd <= MAINTENANCE_USD;
+  const status: Status = maintenance ? "red" : colorFor(balance.balanceUsd);
   const isAdmin = getUserFromRequest(req)?.email === ADMIN_EMAIL;
 
   if (!isAdmin) {
-    return res.status(200).json({ status, label: LABELS[status] });
+    return res.status(200).json({ status, label: LABELS[status], maintenance });
   }
 
   // Admin gets the numbers. Runway uses current spend/hr when actively burning.
@@ -62,6 +72,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   return res.status(200).json({
     status,
     label: LABELS[status],
+    maintenance,
     balanceUsd: Math.round(balance.balanceUsd * 100) / 100,
     spendPerHr: Math.round(balance.spendPerHr * 100) / 100,
     hoursLeft: hoursLeft === null ? null : Math.round(hoursLeft * 10) / 10,

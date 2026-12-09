@@ -22,6 +22,7 @@ import {
   buildZimageTurboWorkflow,
 } from "../../_lib/comfy-workflows";
 import { secureToken } from "../../_lib/secure-token";
+import { noteGpuUnfunded, noteGpuFunded, GPU_MAINTENANCE_MESSAGE } from "../../_lib/runpod-balance";
 
 export { buildGltchWanWorkflow, buildGltchWanSimpleWorkflow, buildZimageTurboWorkflow };
 
@@ -768,10 +769,12 @@ export async function submitToRunPod(
       console.error("[v1/comfy-job] RunPod submit failed:", resp.status, text.slice(0, 300));
       // 402 is RunPod saying the account is out of money, which is worth
       // distinguishing from a bad graph when reading logs later.
+      if (resp.status === 402) noteGpuUnfunded();
       return { ok: false, message: resp.status === 402
-        ? "Generation service is temporarily unfunded."
+        ? GPU_MAINTENANCE_MESSAGE
         : "Generation failed to start." };
     }
+    noteGpuFunded();
     const json: any = await resp.json();
     if (!json?.id) return { ok: false, message: "Generation service returned no job id." };
     return { ok: true, rpJobId: json.id };

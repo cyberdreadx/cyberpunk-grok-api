@@ -33,6 +33,7 @@ import {
   buildZimageTurboWorkflow,
 } from "./_lib/comfy-workflows";
 import { secureToken } from "./_lib/secure-token";
+import { noteGpuUnfunded, noteGpuFunded, GPU_MAINTENANCE_MESSAGE } from "./_lib/runpod-balance";
 
 
 // Hosts we'll fetch a reference image from server-side (creator portraits,
@@ -2650,8 +2651,16 @@ Output must be exactly formatted as: "***1***Prompt1***2***Prompt2***3***Prompt3
                       ${(prompt || "").slice(0, 500)}, 0, 0, 0)
             `.catch(() => { });
           }
+          // 402 = the GPU account is empty. Raise the maintenance banner now
+          // and give the user a calm message instead of a raw upstream error.
+          if (resp.status === 402) {
+            noteGpuUnfunded();
+            console.error("[comfyui] RunPod submit refused (402, unfunded):", errText.slice(0, 200));
+            return res.status(503).json({ error: GPU_MAINTENANCE_MESSAGE, maintenance: true });
+          }
           throw new Error(`RunPod submit failed (${resp.status}): ${errText}`);
         }
+        noteGpuFunded();
 
         const result = (await resp.json()) as any;
 

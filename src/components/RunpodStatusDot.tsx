@@ -1,24 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import React from "react";
+import { useRunpodStatus, type GpuStatus } from "@/hooks/useRunpodStatus";
 
 /**
  * GPU service credit light in the terminal bar.
  *
- * Polls /api/runpod-status. Everyone sees the colored dot (green = healthy,
- * yellow = credits low, red = empty, gray = unknown). Admins additionally get
- * the balance / spend / runway in the hover tooltip (the server only returns
- * those numbers to ADMIN_EMAIL).
+ * Reads the shared /api/runpod-status poll. Everyone sees the colored dot
+ * (green = healthy, yellow = credits low, red = empty, gray = unknown). Admins
+ * additionally get the balance / spend / runway in the hover tooltip (the
+ * server only returns those numbers to ADMIN_EMAIL).
  */
 
-type Status = "green" | "yellow" | "red" | "unknown";
-
-interface StatusResponse {
-  status: Status;
-  label: string;
-  balanceUsd?: number;
-  spendPerHr?: number;
-  hoursLeft?: number | null;
-}
+type Status = GpuStatus;
 
 const COLOR: Record<Status, string> = {
   green: "#22c55e",
@@ -27,28 +19,8 @@ const COLOR: Record<Status, string> = {
   unknown: "#6b7280",
 };
 
-const POLL_MS = 60_000;
-
 const RunpodStatusDot: React.FC = () => {
-  const [data, setData] = useState<StatusResponse>({ status: "unknown", label: "GPU status unknown" });
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const r = await apiFetch<StatusResponse>("/runpod-status", { auth: true });
-        if (alive && r?.status) setData(r);
-      } catch {
-        // leave last-known state; network blips shouldn't flip the light
-      }
-    };
-    load();
-    const id = setInterval(load, POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
+  const data = useRunpodStatus();
 
   const color = COLOR[data.status] || COLOR.unknown;
 

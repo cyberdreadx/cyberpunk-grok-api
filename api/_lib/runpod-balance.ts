@@ -100,3 +100,40 @@ export async function getRunpodBalance(): Promise<RunpodBalance | null> {
   })();
   return inflight;
 }
+
+/**
+ * "RunPod just refused a job for lack of funds" flag.
+ *
+ * The balance read alone can miss the moment: it is cached for 60s, and RunPod
+ * may start answering 402 a little before the balance reads exactly zero. A
+ * 402 on a real submit is the ground truth, so the submit paths report it here
+ * and /api/runpod-status turns it into the maintenance banner straight away.
+ *
+ * In-memory only: a restart forgets it, and the balance threshold still covers
+ * that case. It also expires by itself, so one stray 402 cannot pin the banner
+ * up after a refill when nobody happens to submit a job.
+ */
+const UNFUNDED_TTL_MS = 5 * 60_000;
+let unfundedAt = 0;
+
+/** A submit was refused with 402. Also drops the cached balance. */
+export function noteGpuUnfunded(): void {
+  unfundedAt = Date.now();
+  cache = null;
+}
+
+/** A submit was accepted, so the account has money again. */
+export function noteGpuFunded(): void {
+  if (unfundedAt) {
+    unfundedAt = 0;
+    cache = null;
+  }
+}
+
+export function gpuRecentlyUnfunded(): boolean {
+  return unfundedAt > 0 && Date.now() - unfundedAt < UNFUNDED_TTL_MS;
+}
+
+/** What users are told while generation is paused. Never mentions billing. */
+export const GPU_MAINTENANCE_MESSAGE =
+  "System maintenance: generation is paused for a moment and will be back to normal shortly. You were not charged.";
