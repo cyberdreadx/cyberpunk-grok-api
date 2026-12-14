@@ -7,7 +7,7 @@ import { notify } from "./_lib/notify";
 import { isSourceDisabled, FREE_CREDITS_MAINTENANCE_MESSAGE } from "./_lib/freeCredits";
 import { isSubscriber, FREE_CREDITS_SUBSCRIBER_ONLY_MESSAGE } from "./_lib/subscriberGate";
 import { PROMO_CREDIT_DAYS, PAID_CREDIT_DAYS } from "./_lib/credit-expiry";
-import { confirmedDeletions, DELETIONS_BEFORE_BLOCK } from "./_lib/share-proof-recheck";
+import { confirmedDeletions, DELETIONS_BEFORE_BLOCK, DELETION_WINDOW_DAYS } from "./_lib/share-proof-recheck";
 
 /*
  * The Reddit missions are retired, not paused.
@@ -258,12 +258,13 @@ async function claimMission(sql: any, userId: string, mission: string, res: Verc
        *
        * Two confirmed deletions, not one: deleting a post once is something an
        * honest person does, and the credits for it have already come back by
-       * then.
+       * then. Counted over the last DELETION_WINDOW_DAYS only, so the block is
+       * temporary and a long-time regular is not locked out for good.
        */
       const strikes = await confirmedDeletions(sql, userId);
       if (strikes >= DELETIONS_BEFORE_BLOCK) {
         return res.status(403).json({
-          error: `This mission is closed on your account — ${strikes} of your X posts were deleted after being credited. Posts have to stay up.`,
+          error: `This mission is paused on your account — ${strikes} of your X posts were deleted after being credited in the last ${DELETION_WINDOW_DAYS} days. Posts have to stay up. It reopens by itself once those are more than ${DELETION_WINDOW_DAYS} days old.`,
         });
       }
     

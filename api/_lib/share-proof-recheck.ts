@@ -39,8 +39,20 @@ export const GRACE_HOURS = 36;
  */
 export const MAX_RECHECKS = 3;
 
-/** Confirmed deletions before we stop accepting the mission from an account. */
+/** Recent confirmed deletions before we stop accepting the mission from an account. */
 export const DELETIONS_BEFORE_BLOCK = 2;
+
+/**
+ * Only deletions confirmed within this many days count towards the block.
+ *
+ * The count used to be lifetime, which made the block permanent and made it
+ * certain for anyone who did the mission long enough: an account with 286
+ * claims since April was locked out for two deletions six weeks apart, both
+ * already clawed back. The block is there to stop the post-collect-delete
+ * loop, and two deletions inside a month is that loop. Outside it, the block
+ * lifts by itself.
+ */
+export const DELETION_WINDOW_DAYS = 30;
 
 /**
  * Only proofs claimed within this window are re-checked.
@@ -198,11 +210,12 @@ export async function dueForRecheck(sql: any, limit: number): Promise<ProofRow[]
   `) as ProofRow[];
 }
 
-/** How many of this account's proofs have been confirmed deleted. */
+/** How many of this account's proofs were confirmed deleted within the window. */
 export async function confirmedDeletions(sql: any, userId: string): Promise<number> {
   const [row] = await sql`
     SELECT COUNT(*)::int AS n FROM daily_share_proofs
     WHERE user_id = ${userId}::uuid AND recheck_status = 'gone'
+      AND rechecked_at > now() - make_interval(days => ${DELETION_WINDOW_DAYS})
   `;
   return Number(row?.n ?? 0);
 }
