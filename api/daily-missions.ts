@@ -7,7 +7,10 @@ import { notify } from "./_lib/notify";
 import { isSourceDisabled, FREE_CREDITS_MAINTENANCE_MESSAGE } from "./_lib/freeCredits";
 import { isSubscriber, FREE_CREDITS_SUBSCRIBER_ONLY_MESSAGE } from "./_lib/subscriberGate";
 import { PROMO_CREDIT_DAYS, PAID_CREDIT_DAYS } from "./_lib/credit-expiry";
-import { confirmedDeletions, DELETIONS_BEFORE_BLOCK, DELETION_WINDOW_DAYS } from "./_lib/share-proof-recheck";
+import {
+  confirmedDeletions, lifetimeDeletions,
+  DELETIONS_BEFORE_BLOCK, DELETION_WINDOW_DAYS, LIFETIME_DELETIONS_CAP,
+} from "./_lib/share-proof-recheck";
 
 /*
  * The Reddit missions are retired, not paused.
@@ -261,6 +264,13 @@ async function claimMission(sql: any, userId: string, mission: string, res: Verc
        * then. Counted over the last DELETION_WINDOW_DAYS only, so the block is
        * temporary and a long-time regular is not locked out for good.
        */
+      // Past the lifetime cap the window no longer applies: closed for good.
+      const everDeleted = await lifetimeDeletions(sql, userId);
+      if (everDeleted >= LIFETIME_DELETIONS_CAP) {
+        return res.status(403).json({
+          error: `This mission is closed on your account — ${everDeleted} of your X posts were deleted after being credited. Posts have to stay up.`,
+        });
+      }
       const strikes = await confirmedDeletions(sql, userId);
       if (strikes >= DELETIONS_BEFORE_BLOCK) {
         return res.status(403).json({

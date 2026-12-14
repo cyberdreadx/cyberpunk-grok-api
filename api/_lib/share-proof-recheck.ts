@@ -55,6 +55,16 @@ export const DELETIONS_BEFORE_BLOCK = 2;
 export const DELETION_WINDOW_DAYS = 30;
 
 /**
+ * Confirmed deletions, ever, at which the mission closes for good.
+ *
+ * The window alone would let a serial deleter back in every month: when it was
+ * introduced it reopened an account with 11 lifetime deletions and another
+ * with 6. Five is far past anything a regular does by accident (the 286-claim
+ * account above had two) and is only reached by doing this on purpose.
+ */
+export const LIFETIME_DELETIONS_CAP = 5;
+
+/**
  * Only proofs claimed within this window are re-checked.
  *
  * Without a bound the sweep walks back to April and bills people for posts that
@@ -216,6 +226,15 @@ export async function confirmedDeletions(sql: any, userId: string): Promise<numb
     SELECT COUNT(*)::int AS n FROM daily_share_proofs
     WHERE user_id = ${userId}::uuid AND recheck_status = 'gone'
       AND rechecked_at > now() - make_interval(days => ${DELETION_WINDOW_DAYS})
+  `;
+  return Number(row?.n ?? 0);
+}
+
+/** How many of this account's proofs have ever been confirmed deleted. */
+export async function lifetimeDeletions(sql: any, userId: string): Promise<number> {
+  const [row] = await sql`
+    SELECT COUNT(*)::int AS n FROM daily_share_proofs
+    WHERE user_id = ${userId}::uuid AND recheck_status = 'gone'
   `;
   return Number(row?.n ?? 0);
 }
