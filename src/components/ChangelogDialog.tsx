@@ -24,6 +24,19 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
     {
+        version: "2026.12.14",
+        date: "December 14, 2026",
+        title: "v5.8 — Cheaper LTX & Sharper Output",
+        items: [
+            { icon: <Tag className="w-3.5 h-3.5" />, text: "LTX video with sound is 43% cheaper — 4 credits per second, down from 7. A 5-second clip is now 20 credits instead of 35, and a 10-second clip is 40 instead of 70", tag: "new" },
+            { icon: <Sparkles className="w-3.5 h-3.5" />, text: "Better-looking generations across the board. After a round of model training, images, GLTCH video and LTX video all come out cleaner and more detailed. Nothing to switch on — it is already live on every engine", tag: "improve" },
+            { icon: <ImagePlus className="w-3.5 h-3.5" />, text: "Edits take a third reference image. Combine up to three pictures in one GLTCH edit", tag: "new" },
+            { icon: <FolderOpen className="w-3.5 h-3.5" />, text: "Large Library folders scroll smoothly, videos loop, and locked folders stay out of ALL and the totals", tag: "improve" },
+            { icon: <Smartphone className="w-3.5 h-3.5" />, text: "Image uploads work again on Android Chrome, for edit inputs and profile pictures", tag: "fix" },
+            { icon: <Wrench className="w-3.5 h-3.5" />, text: "If generation ever has to pause, a status bar now says so and clears itself when things are back. Nothing is charged while it is up", tag: "new" },
+        ],
+    },
+    {
         version: "2026.09.27",
         date: "September 27, 2026",
         title: "v5.7 — Your Library Stays Put",

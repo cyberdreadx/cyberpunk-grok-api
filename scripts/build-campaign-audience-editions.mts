@@ -29,6 +29,7 @@
  *
  *   node --env-file=.env --import tsx scripts/build-campaign-audience-editions.mts          # dry run
  *   node --env-file=.env --import tsx scripts/build-campaign-audience-editions.mts --apply
+ *   ... --campaign=announcement_v58_2026_12 [--apply]      # same audience, another campaign
  */
 process.env.RESEND_API_KEY = "";
 
@@ -37,7 +38,10 @@ import { isDisposableEmail } from "/home/neon/cyberpunk-grok-api/api/_lib/dispos
 import { canonicalEmail } from "/home/neon/cyberpunk-grok-api/api/_lib/email-canonical.ts";
 import { isDisposableByMx, isNoStarterByMx } from "/home/neon/cyberpunk-grok-api/api/_lib/mx-blocklist.ts";
 
-const CAMPAIGN = "announcement_editions_2026_10";
+// Defaults to the campaign this was written for. Pass --campaign=<id> to build
+// the same audience (real inboxes, subscribers included) for a later one.
+const CAMPAIGN = process.argv.find((a) => a.startsWith("--campaign="))?.slice("--campaign=".length)
+  || "announcement_editions_2026_10";
 const FARM_CLUSTER_MIN = 6;
 const APPLY = process.argv.includes("--apply");
 const sql = getDb();

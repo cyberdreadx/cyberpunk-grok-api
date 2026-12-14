@@ -132,7 +132,7 @@ export default function HowToUseDialog({ open, onOpenChange }: HowToUseDialogPro
           </div>
           <div className="flex gap-3 items-start">
             <span className="shrink-0 w-6 h-6 rounded-full bg-secondary/20 text-secondary text-xs font-bold flex items-center justify-center">3</span>
-            <p className="text-sm">{t("howToUse.easy.video", "Say “animate”, “video” or “make it move” to turn the last image into a clip. Pick Quick (15 credits, no sound) or Best (sharper, with sound, 7 credits per second), and a length of about 3, 5 or 7 seconds.")}</p>
+            <p className="text-sm">{t("howToUse.easy.video", "Say “animate”, “video” or “make it move” to turn the last image into a clip. Pick Quick (15 credits, no sound) or Best (sharper, with sound, 4 credits per second), and a length of about 3, 5 or 7 seconds.")}</p>
           </div>
           <p className="text-xs text-muted-foreground/70">{t("howToUse.easy.tip", "Your chats are saved — open the chat list to return to one, rename it or delete it. Prompt assist turns your message into a detailed prompt first; it is off by default and costs 1 credit per message. Want every setting? Switch to Classic.")}</p>
         </div>

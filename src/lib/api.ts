@@ -172,7 +172,7 @@ export const CREDIT_COSTS = {
   comfyEdit: 3,
   comfyEditHd: 4,
   comfyVideo: 15,
-  comfyLtxPerSec: 7, // LTX-2.3 priced per second of output (native audio included)
+  comfyLtxPerSec: 4, // LTX-2.3 priced per second of output (native audio included)
 } as const;
 
 export type CreditMode =

@@ -5,14 +5,16 @@
  * engine). The dismiss key carries a version: bump it when the banner starts
  * saying something materially new, or everyone who dismissed the previous
  * announcement never sees the next one. Bumped to v2 for native HD and 15s
- * clips — the copy had been advertising "2-7s" since June.
+ * clips — the copy had been advertising "2-7s" since June. Bumped to v3 for
+ * the price cut from 7 to 4 cr/s (2026-12-14).
  */
 import { useState } from "react";
 import { Volume2, X } from "lucide-react";
 import { isWeb3 } from "@/lib/edition";
 import { costText } from "@/lib/web3";
+import { CREDIT_COSTS } from "@/lib/api";
 
-const DISMISS_KEY = "gltch-ltx-launch-dismissed-v2";
+const DISMISS_KEY = "gltch-ltx-launch-dismissed-v3";
 
 interface LtxLaunchBannerProps {
   onClick?: () => void;
@@ -44,14 +46,16 @@ export default function LtxLaunchBanner({ onClick }: LtxLaunchBannerProps) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-orbitron text-tiny sm:text-xs tracking-widest text-amber-200 font-bold">
-              ✨ UPGRADED — LTX-2.3
+              💸 PRICE DROP — LTX VIDEO
             </span>
             <span className="font-mono-share text-tiny sm:text-xs text-amber-100/90 truncate">
-              Sharper video, now up to 15 seconds
+              Video with sound, now 43% cheaper
             </span>
           </div>
           <div className="mt-0.5 font-mono-share text-tiny sm:text-tiny text-amber-200/70">
-            Native HD up to 1664×960 · synced audio in one pass · pick 2–15s · {isWeb3 ? `${costText(7, true)}/s` : "7 cr/s"}
+            {isWeb3
+              ? `Now ${costText(CREDIT_COSTS.comfyLtxPerSec, true)}/s`
+              : `Now ${CREDIT_COSTS.comfyLtxPerSec} cr/s, was 7 · a 5s clip is ${CREDIT_COSTS.comfyLtxPerSec * 5} credits`} · native HD · synced audio · 2–15s
           </div>
         </div>
 

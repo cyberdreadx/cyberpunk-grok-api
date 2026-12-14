@@ -64,7 +64,7 @@ import { useFolders } from "@/hooks/useFolders";
 import { usePromptHistory } from "@/hooks/usePromptHistory";
 import { useToast } from "@/hooks/use-toast";
 import { useGrokApi, urlToBase64, getImageDimensions, type GrokMode, type GenerationSettings, type VideoSettings, type ApiMode, type VideoLoraEntry, type ComfyJob, DEFAULT_SETTINGS, DEFAULT_VIDEO_SETTINGS } from "@/hooks/useGrokApi";
-import { apiFetch, calculateCreditCost, getAdminCharge, setAdminCharge, type CreditMode } from "@/lib/api";
+import { apiFetch, calculateCreditCost, getAdminCharge, setAdminCharge, CREDIT_COSTS, type CreditMode } from "@/lib/api";
 import { AGE_VERIFIED_EVENT, isAgeVerified } from "@/lib/ageGate";
 import { APP_VERSION } from "@/lib/version";
 import { RENDER_SIZES, ZIMAGE_SIZES, ZIMAGE_ORDER, type RenderAspect } from "@/lib/renderSizes";
@@ -768,7 +768,7 @@ const Index = () => {
     if (seedTier === "seedance") return 3 * videoSettings.duration;        // SEEDANCE Lite: 3 cr/s
     if (seedTier === "seedance-fast") return 8 * videoSettings.duration;   // SEEDANCE 2.0 Fast: 8 cr/s
     if (seedTier === "seedance-pro") return 25 * videoSettings.duration;   // SEEDANCE 2.0 Pro: 25 cr/s
-    if (seedTier === "ltx") return calculateCreditCost("comfy-ltx", 1, Math.max(1, Math.round(comfyFrameCount / 24))); // LTX-2.3 — 7 cr/s of output (24fps)
+    if (seedTier === "ltx") return calculateCreditCost("comfy-ltx", 1, Math.max(1, Math.round(comfyFrameCount / 24))); // LTX-2.3 — per second of output (24fps), CREDIT_COSTS.comfyLtxPerSec
     if (isComfyRender || isComfyAnimate || isGltchWan) return calculateCreditCost("comfy-video");
     if (isGrokRender || isGrokAnimate) return calculateCreditCost("text-to-video", 1, videoSettings.duration);
     // Grok generate (text-to-image)
@@ -1870,7 +1870,7 @@ const Index = () => {
                     </div>
                     <div className="font-mono-share text-tiny text-muted-foreground mt-0.5 flex items-center justify-between">
                       <span>LTX-2.3 • with sound</span>
-                      <span className={renderEngine === "ltx" ? "text-amber-300/70" : "text-muted-foreground/70"}>7 cr/s</span>
+                      <span className={renderEngine === "ltx" ? "text-amber-300/70" : "text-muted-foreground/70"}>{CREDIT_COSTS.comfyLtxPerSec} cr/s</span>
                     </div>
                   </button>
                 </div>
@@ -1989,7 +1989,7 @@ const Index = () => {
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-400/5 border border-amber-400/20 rounded">
                       <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       <span className="font-mono-share text-tiny text-amber-300/70">
-                        LTX-2.3 — native sound · {Math.max(1, Math.round(comfyFrameCount / 24))}s · 7 cr/s
+                        LTX-2.3 — native sound · {Math.max(1, Math.round(comfyFrameCount / 24))}s · {CREDIT_COSTS.comfyLtxPerSec} cr/s
                       </span>
                     </div>
                     <div>
@@ -2066,7 +2066,7 @@ const Index = () => {
                     </div>
                     <div className="font-mono-share text-tiny text-muted-foreground mt-0.5 flex items-center justify-between">
                       <span>LTX-2.3 • with sound</span>
-                      <span className={animateEngine === "ltx" ? "text-amber-300/70" : "text-muted-foreground/70"}>7 cr/s</span>
+                      <span className={animateEngine === "ltx" ? "text-amber-300/70" : "text-muted-foreground/70"}>{CREDIT_COSTS.comfyLtxPerSec} cr/s</span>
                     </div>
                   </button>
                 </div>
@@ -2161,7 +2161,7 @@ const Index = () => {
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-400/5 border border-amber-400/20 rounded">
                       <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                       <span className="font-mono-share text-tiny text-amber-300/70">
-                        LTX-2.3 — native sound · {Math.max(1, Math.round(comfyFrameCount / 24))}s · 7 cr/s
+                        LTX-2.3 — native sound · {Math.max(1, Math.round(comfyFrameCount / 24))}s · {CREDIT_COSTS.comfyLtxPerSec} cr/s
                       </span>
                     </div>
                     <div>

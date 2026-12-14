@@ -29,7 +29,7 @@ import { uploadPublicMedia } from "@/lib/mediaUpload";
 import { EASY_ASPECTS, ZIMAGE_SIZES } from "@/lib/renderSizes";
 import { isWeb3 } from "@/lib/edition";
 import { costText } from "@/lib/web3";
-import { apiUrl, calculateCreditCost } from "@/lib/api";
+import { apiUrl, calculateCreditCost, CREDIT_COSTS } from "@/lib/api";
 
 /** Only the fields Easy actually sends. The hook's own parameter types are
  *  wider; narrowing here keeps this file honest about what it uses. */
@@ -175,7 +175,7 @@ const ASPECTS = EASY_ASPECTS.map((a) => ({
  *  written down. */
 const VIDEO_QUALITY = [
   { id: "quick", label: "Quick", blurb: "Fast, no sound", flatCredits: 15 },
-  { id: "best", label: "Best", blurb: "Sharper, with sound", creditsPerSecond: 7 },
+  { id: "best", label: "Best", blurb: "Sharper, with sound", creditsPerSecond: CREDIT_COSTS.comfyLtxPerSec },
 ] as const;
 type VideoQuality = (typeof VIDEO_QUALITY)[number]["id"];
 

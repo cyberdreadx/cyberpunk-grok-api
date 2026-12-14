@@ -211,8 +211,11 @@ const COMFY_COSTS: Record<string, number> = {
   // (H200-only worker; longer clips burn more GPU). See ltxCostForFrames().
 };
 
-// LTX-2.3 per-second pricing. ~3s ≈ 21 cr, ~5s ≈ 35, ~7s ≈ 49. Native audio included.
-const LTX_CR_PER_SEC = Number(process.env.LTX_CR_PER_SEC || 7);
+// LTX-2.3 per-second pricing. ~3s ≈ 12 cr, ~5s ≈ 20, ~10s ≈ 40. Native audio included.
+// Was 7 cr/s until 2026-12-14. GPU cost was under 4% of LTX revenue while the
+// engine saw about 1.5 jobs a day at 2.3x the price of a WAN clip, so the
+// price was the thing holding it back, not the cost.
+const LTX_CR_PER_SEC = Number(process.env.LTX_CR_PER_SEC || 4);
 const LTX_FPS = 24;
 function ltxCostForFrames(frameCount: number): number {
   const secs = Math.max(1, Math.round((Number(frameCount) || 81) / LTX_FPS));

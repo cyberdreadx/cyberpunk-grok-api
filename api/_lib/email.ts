@@ -1491,6 +1491,69 @@ export function buildV56AnnouncementHtml(): string {
 }
 
 /**
+ * v5.8 announcement (2026-12): LTX price cut 7 -> 4 cr/s, and better output on
+ * every engine after model training.
+ *
+ * The figures are an offer, so they must match what is charged: 4 cr/s is
+ * LTX_CR_PER_SEC in api/comfyui.ts and comfyLtxPerSec in src/lib/api.ts. If
+ * either moves before this is sent, change the numbers here first.
+ * Links are plain, with no user id and no tracking parameters, on purpose.
+ */
+export function buildV58AnnouncementHtml(): string {
+  return `
+    <div style="font-family: 'Courier New', monospace; background: #0a0a0f; color: #e0e0e0; padding: 32px; max-width: 540px; margin: 0 auto;">
+      <div style="border: 1px solid #00f0ff33; padding: 28px; border-radius: 4px;">
+
+        <h1 style="color: #00f0ff; font-size: 22px; letter-spacing: 4px; margin: 0 0 6px; text-align: center;">
+          GLTCHRUNNER
+        </h1>
+        <p style="color: #ff00e599; font-size: 11px; letter-spacing: 5px; text-align: center; margin: 0 0 28px;">
+          v5.8 // CHEAPER_AND_SHARPER
+        </p>
+
+        <div style="background: linear-gradient(135deg, #00f0ff15, #ff00e515); border: 1px solid #00f0ff66; padding: 18px; border-radius: 4px; margin: 0 0 24px; text-align: center;">
+          <p style="color: #00f0ff; font-size: 12px; letter-spacing: 3px; margin: 0 0 8px;">💸 LTX VIDEO IS 43% CHEAPER</p>
+          <p style="font-size: 13px; color: #c0c0c0; margin: 0 0 12px; line-height: 1.6;">
+            LTX is our video engine with synced sound made in the same pass. It now costs <strong style="color:#fff;">4 credits per second</strong>, down from 7.
+          </p>
+          <p style="font-size: 13px; color: #e0e0e0; margin: 0; line-height: 1.8;">
+            5-second clip: <span style="color:#808080; text-decoration: line-through;">35</span> <strong style="color:#00f0ff;">20 credits</strong><br />
+            10-second clip: <span style="color:#808080; text-decoration: line-through;">70</span> <strong style="color:#00f0ff;">40 credits</strong>
+          </p>
+        </div>
+
+        <div style="border: 1px solid #ff00e544; padding: 18px; border-radius: 4px; margin: 0 0 24px;">
+          <p style="color: #ff00e5; font-size: 12px; letter-spacing: 3px; margin: 0 0 8px;">✨ BETTER-LOOKING GENERATIONS</p>
+          <p style="font-size: 13px; color: #c0c0c0; margin: 0; line-height: 1.6;">
+            We put our models through a round of training, and the results show on every engine: images, GLTCH video and LTX video all come out cleaner and more detailed. There is nothing to switch on. It is already live, at the same prices.
+          </p>
+        </div>
+
+        <div style="border: 1px solid #00f0ff33; padding: 18px; border-radius: 4px; margin: 0 0 24px;">
+          <p style="color: #00f0ff; font-size: 12px; letter-spacing: 3px; margin: 0 0 10px;">🧩 ALSO NEW</p>
+          <ul style="font-size: 13px; color: #c0c0c0; margin: 0; padding: 0 0 0 18px; line-height: 1.8;">
+            <li><strong style="color:#fff;">Three reference images</strong> in one GLTCH edit, up from two</li>
+            <li><strong style="color:#fff;">A smoother Library</strong>: big folders scroll cleanly and videos loop</li>
+            <li><strong style="color:#fff;">Android uploads fixed</strong> for edits and profile pictures in Chrome</li>
+          </ul>
+        </div>
+
+        <div style="text-align: center; margin: 0 0 24px;">
+          <a href="https://grokrunner.gltch.app" style="display: inline-block; background: linear-gradient(135deg, #00f0ff, #ff00e5); color: #0a0a0f; text-decoration: none; padding: 13px 32px; border-radius: 4px; font-weight: bold; letter-spacing: 2px; font-size: 13px;">
+            MAKE A VIDEO
+          </a>
+        </div>
+
+        <p style="color: #808080; font-size: 12px; text-align: center; margin: 0; line-height: 1.6;">
+          See you in the grid.
+        </p>
+
+      </div>
+    </div>
+  `;
+}
+
+/**
  * Editions announcement (2026-10): Studio and Web3 share Runner's accounts.
  * Links are plain — no user id, no tracking parameters — on purpose.
  */
