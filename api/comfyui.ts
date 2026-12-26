@@ -206,7 +206,9 @@ const COMFY_COSTS: Record<string, number> = {
   "qwen-edit-hd": 4,
   "wan-video": 15,
   "gltch-wan": 15,
-  "gltch-wan-hd": 18,
+  // HD video surcharge waived 2026-12-26 ("free for now"): every GLTCH WAN video
+  // now gets the 64fps pass that HD used to add. Was 18.
+  "gltch-wan-hd": 15,
   // LTX (ltx-video / ltx-animate) is NOT flat — priced per second of output below
   // (H200-only worker; longer clips burn more GPU). See ltxCostForFrames().
 };
