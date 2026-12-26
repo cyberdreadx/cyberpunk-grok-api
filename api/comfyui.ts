@@ -2360,7 +2360,7 @@ Rules:
           }
         }
 
-        console.log(`[comfyui] gltch-wan: ${useSimpleGltch ? "simple baseline mode (native 12fps)" : useVidUpscale ? "HD smooth mode (RIFE 4x / 64fps)" : "standard smooth mode (RIFE 2x / 32fps)"}`);
+        console.log(`[comfyui] gltch-wan: ${useSimpleGltch ? "simple baseline mode (native 12fps)" : "smooth mode (RIFE 4x / 64fps)"}`);
         workflow = useSimpleGltch ? buildGltchWanSimpleWorkflow({
           prompt: prompt.trim(),
           negativePrompt: (negativePrompt || "").trim() || WAN_DEFAULT_NEGATIVE,

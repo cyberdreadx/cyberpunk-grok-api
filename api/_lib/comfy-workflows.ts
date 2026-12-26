@@ -291,7 +291,7 @@ export function buildGltchWanSimpleWorkflow(p: {
  *
  * Default 6 steps split 50/50 (3+3).
  * CLIPVision encoding for I2V conditioning (clip_vision_h.safetensors).
- * Post-processing: lanczos 2x upscale → RIFE 2x @ 32fps (matches reference workflow v2.0).
+ * Post-processing: lanczos 2x upscale → RIFE 4x @ 64fps (two passes) (matches reference workflow v2.0).
  */
 export function buildGltchWanWorkflow(p: {
   prompt: string;
@@ -543,7 +543,12 @@ export function buildGltchWanWorkflow(p: {
   let finalFramesNode: [string, number] = ["75", 0];
   let finalFrameRate = 32;
 
-  if (p.useUpscale) {
+  // Second RIFE pass (32 → 64fps) now runs on every GLTCH WAN video, not only
+  // when useUpscale is set. Measured 2026-12-26 on a warm H200-class worker:
+  // +1.2s on a 49.5s job (about 2.5%), file about 18% larger on a test clip.
+  // Set COMFYUI_GLTCH_64FPS=0 to go back to 64fps only for useUpscale jobs.
+  const always64 = process.env.COMFYUI_GLTCH_64FPS !== "0";
+  if (always64 || p.useUpscale) {
     workflow["78"] = {
       class_type: "RIFEInterpolation",
       inputs: {
