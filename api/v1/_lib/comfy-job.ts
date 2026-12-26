@@ -53,7 +53,7 @@ export const COMFY_COSTS: Record<string, number> = {
   "txt2img": 3,
   "zimage": 3,
   "klein": 3,
-  "klein-hd": 4,
+  "klein-hd": 3,
   "wan-video": 15,
   "gltch-wan": 15,
 };

@@ -170,7 +170,7 @@ export const CREDIT_COSTS = {
   gltchEditHd: 4,
   comfyImage: 3,
   comfyEdit: 3,
-  comfyEditHd: 4,
+  comfyEditHd: 3, // HD surcharge waived 2026-12-26 (was 4)
   comfyVideo: 15,
   comfyLtxPerSec: 4, // LTX-2.3 priced per second of output (native audio included)
 } as const;

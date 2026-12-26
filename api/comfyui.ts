@@ -200,10 +200,11 @@ const COMFY_COSTS: Record<string, number> = {
   "krea2": 3,
   /** Flux 2 Klein image edit (canonical) */
   "klein": 3,
-  "klein-hd": 4,
+  // HD surcharge waived 2026-12-26 ("free for now"). Was 4.
+  "klein-hd": 3,
   /** @deprecated use `klein` — same billing */
   "qwen-edit": 3,
-  "qwen-edit-hd": 4,
+  "qwen-edit-hd": 3,
   "wan-video": 15,
   "gltch-wan": 15,
   // HD video surcharge waived 2026-12-26 ("free for now"): every GLTCH WAN video
