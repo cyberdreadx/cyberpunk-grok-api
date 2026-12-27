@@ -87,6 +87,24 @@ RUN git clone https://github.com/alexopus/ComfyUI-Image-Saver.git && git -C Comf
     cd ComfyUI-Image-Saver && \
     ([ -f requirements.txt ] && uv pip install -r requirements.txt || true)
 
+# Frame interpolation (RIFE via ComfyUI-VFI), same pin and patches as the WAN
+# worker's Dockerfile. Without this the entrypoint pulls in an UNPATCHED copy,
+# which fails with "Expected all tensors to be on the same device".
+RUN git clone https://github.com/GACLove/ComfyUI-VFI.git && git -C ComfyUI-VFI checkout -q 6176a430f12c && \
+    cd ComfyUI-VFI && \
+    uv pip install -r requirements.txt && \
+    sed -i 's/device=device/device=tenFlow.device/g' rife/model/warplayer.py && \
+    sed -i 's/\.to(device)/.to(tenFlow.device)/g' rife/model/warplayer.py && \
+    sed -i 's/output_frames.append(images\[source_idx1\])/output_frames.append(images[source_idx1].cpu())/' rife/rife_comfyui_wrapper.py
+
+# RIFE v4.26 model for frame interpolation (~40 MB zip → ~12 MB pkl)
+RUN apt-get update && apt-get install -y --no-install-recommends unzip && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p /comfyui/custom_nodes/ComfyUI-VFI/rife/train_log && \
+    wget -q -O /tmp/rife.zip https://huggingface.co/hzwer/RIFE/resolve/main/RIFEv4.26_0921.zip && \
+    unzip -j /tmp/rife.zip '*/flownet.pkl' -d /comfyui/custom_nodes/ComfyUI-VFI/rife/train_log/ && \
+    rm /tmp/rife.zip
+
 WORKDIR /
 
 # ── Extra Python deps (GGUF support) ─────────────────────────────

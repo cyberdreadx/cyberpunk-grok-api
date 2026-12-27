@@ -441,7 +441,7 @@ const LTX_DEFAULT_NEGATIVE =
  * without a redeploy. Some i2v/audio widget names are best-effort and may need
  * adjustment against the live endpoint.
  */
-function buildLtxWorkflow(p: {
+export function buildLtxWorkflow(p: {
   prompt: string;
   negativePrompt: string;
   width: number;
@@ -451,6 +451,8 @@ function buildLtxWorkflow(p: {
   seed: number;
   imageFilename?: string; // present → image-to-video
   withAudio: boolean;
+  /** Double the frame rate with a RIFE pass after decode (24 → 48fps). */
+  smooth?: boolean;
 }): Record<string, any> {
   const fps = p.frameRate || 24;
   // LTX requires spatial dims divisible by 32 and frame count = 8n+1.
@@ -562,11 +564,24 @@ function buildLtxWorkflow(p: {
     inputs: { samples: videoDecodeRef, vae: ["3", 0], tile_size: 512, overlap: 64, temporal_size: 2048, temporal_overlap: 8 },
   };
 
+  // Smoothing tail: RIFE doubles the decoded frames. Clip length is unchanged,
+  // so the audio track still lines up.
+  let outFramesRef: [string, number] = ["19", 0];
+  let outFps = fps;
+  if (p.smooth) {
+    wf["26"] = {
+      class_type: "RIFEInterpolation",
+      inputs: { images: ["19", 0], source_fps: fps, target_fps: fps * 2, scale: 1.0, batch_size: 4, use_fp16: true },
+    };
+    outFramesRef = ["26", 0];
+    outFps = fps * 2;
+  }
+
   wf["21"] = {
     class_type: "VHS_VideoCombine",
     inputs: {
-      images: ["19", 0],
-      frame_rate: fps,
+      images: outFramesRef,
+      frame_rate: outFps,
       loop_count: 0,
       filename_prefix: "GltchLTX",
       format: "video/h264-mp4",
