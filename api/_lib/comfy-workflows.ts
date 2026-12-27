@@ -575,9 +575,10 @@ export function buildGltchWanWorkflow(p: {
       pix_fmt: "yuv420p",
       // The worker returns the file inside the job result, and RunPod drops a
       // result that is too big (delivered files top out around 14 MB). 64fps
-      // and the 1280 HD box both grow the file, so compression rises with the
-      // render box: 17 at the standard 832, about 24 at 1280.
-      crf: Math.min(26, Math.round(17 + 6 * Math.log2(Math.max(1, (p.resolution / 832) ** 2)))),
+      // and the 1280 HD box both grow the file, so HD is compressed harder.
+      // Measured 2026-12-27 on a busy crowd scene: HD 5s at crf 24 was 1.27 MB
+      // and visibly soft, so 20 it is (about 2 MB); standard 15s at 17 was 4.5 MB.
+      crf: p.resolution > 832 ? 20 : 17,
       save_metadata: true,
       trim_to_audio: false,
       pingpong: false,
