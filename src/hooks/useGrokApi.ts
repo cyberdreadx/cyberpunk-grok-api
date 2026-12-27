@@ -1547,6 +1547,8 @@ export function useGrokApi() {
     imageBase64_2?: string;
     imageFilename2?: string;
     imageBase64_3?: string;
+    /** HD: render at 1.5x the size on each side. */
+    upscale?: boolean;
     width?: number;
     height?: number;
     steps?: number;
@@ -1579,6 +1581,7 @@ export function useGrokApi() {
           imageBase64_2: params.imageBase64_2,
           imageFilename2: params.imageFilename2,
           imageBase64_3: params.imageBase64_3,
+          ...(params.upscale ? { upscale: true } : {}),
           width: params.width || 768,
           height: params.height || 768,
           steps: params.steps || 4,

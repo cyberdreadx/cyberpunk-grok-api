@@ -520,8 +520,8 @@ export default function ApiDocs() {
                       <tbody className="text-foreground/80">
                         <tr className="border-b border-primary/5">
                           <td className="py-1.5 pr-3 text-primary">klein</td>
-                          <td className="py-1.5 pr-3">3–4 cr</td>
-                          <td className="py-1.5">Flux Klein image editing, the default (+1 for HD). Needs image_url</td>
+                          <td className="py-1.5 pr-3">3 cr</td>
+                          <td className="py-1.5">Flux Klein image editing, the default (HD costs no extra right now). Needs image_url</td>
                         </tr>
                         <tr className="border-b border-primary/5">
                           <td className="py-1.5 pr-3 text-primary">gltch-wan</td>

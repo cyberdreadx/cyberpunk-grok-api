@@ -1340,7 +1340,9 @@ const TXT2IMG_DEFAULT_NEGATIVE =
   "cgi, 3d render, cartoon, anime, illustration, drawing, painting, sketch, plastic skin, smooth skin, airbrushed, doll-like, mannequin, blurry, low quality, worst quality, jpeg artifacts, deformed, bad anatomy, bad proportions, extra limbs, missing limbs, disfigured, ugly, watermark, text, signature, cropped";
 
 
-function buildFlux2KleinEditWorkflow(p: {
+const KLEIN_HD_MEGAPIXELS = 2.25;
+
+export function buildFlux2KleinEditWorkflow(p: {
   prompt: string;
   negativePrompt?: string;
   imageFilename: string;
@@ -1488,7 +1490,7 @@ function buildFlux2KleinEditWorkflow(p: {
       class_type: "ImageScaleToTotalPixels",
       inputs: {
         upscale_method: "nearest-exact",
-        megapixels: p.megapixels || 1,
+        megapixels: 1,
         resolution_steps: 1,
         image: ["210", 0],
       },
@@ -1514,7 +1516,7 @@ function buildFlux2KleinEditWorkflow(p: {
     workflow["220"] = { class_type: "LoadImage", inputs: { image: p.imageFilename3 } };
     workflow["221"] = {
       class_type: "ImageScaleToTotalPixels",
-      inputs: { upscale_method: "nearest-exact", megapixels: p.megapixels || 1, resolution_steps: 1, image: ["220", 0] },
+      inputs: { upscale_method: "nearest-exact", megapixels: 1, resolution_steps: 1, image: ["220", 0] },
     };
     workflow["222"] = { class_type: "VAEEncode", inputs: { pixels: ["221", 0], vae: ["72", 0] } };
     workflow["223"] = { class_type: "ReferenceLatent", inputs: { conditioning: positiveCondNode, latent: ["222", 0] } };
@@ -2543,6 +2545,10 @@ Output must be exactly formatted as: "***1***Prompt1***2***Prompt2***3***Prompt3
           steps: clampSteps || 20,
           cfg: clampCfg || 5,
           sampler: sampler || undefined,
+          // HD: render the edit at 2.25 megapixels (1.5x each side) instead of 1.
+          // The flag used to change only the price; the old upscale step was
+          // lost when edits moved from Qwen to Klein.
+          megapixels: upscale ? KLEIN_HD_MEGAPIXELS : undefined,
           loras: kleinLoraList,
         });
       } else if (workflowType === "ltx-video" || workflowType === "ltx-animate") {

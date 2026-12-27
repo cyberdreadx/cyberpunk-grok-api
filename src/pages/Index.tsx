@@ -488,6 +488,7 @@ const Index = () => {
 
   // GLTCH edit LoRA settings
   const [editLora, setEditLora] = useState("none");
+  const [editHd, setEditHd] = useState(false);
   const [editLoraStrength, setEditLoraStrength] = useState(0.30);
 
   // Shared negative prompt (all comfy workflows)
@@ -762,7 +763,7 @@ const Index = () => {
     if (isGrokEdit) {
       return calculateCreditCost(grokPro ? "edit-image-pro" : "edit-image", settings.count);
     }
-    if (isGltchEdit) return calculateCreditCost("comfy-image");
+    if (isGltchEdit) return calculateCreditCost(editHd ? "comfy-edit-hd" : "comfy-edit");
     if (isZimage || isComfyGen) return calculateCreditCost("comfy-image");
     const seedTier = mode === "text-to-video" ? renderEngine : (mode === "image-to-video" ? animateEngine : null);
     if (seedTier === "seedance") return 3 * videoSettings.duration;        // SEEDANCE Lite: 3 cr/s
@@ -775,7 +776,7 @@ const Index = () => {
     const is2k = (settings.resolution || "1k") === "2k";
     const cm: CreditMode = grokPro && is2k ? "text-to-image-pro-2k" : grokPro ? "text-to-image-pro" : is2k ? "text-to-image-2k" : "text-to-image";
     return calculateCreditCost(cm, settings.count);
-  }, [mode, editEngine, genEngine, renderEngine, animateEngine, settings, grokPro, comfyFrameCount, videoSettings.duration, effectiveApiMode]);
+  }, [mode, editEngine, genEngine, renderEngine, animateEngine, settings, grokPro, editHd, comfyFrameCount, videoSettings.duration, effectiveApiMode]);
   const previewCreditCost = React.useMemo(
     () => rawPreviewCreditCost == null ? undefined : applyCreditDiscount(rawPreviewCreditCost),
     [rawPreviewCreditCost, applyCreditDiscount],
@@ -905,7 +906,7 @@ const Index = () => {
       if (!adminBypass && !isGrokEditByok) {
         let cost: number;
         if (isGrokEdit) cost = calculateCreditCost(grokPro ? "edit-image-pro" : "edit-image", settings.count);
-        else if (isGltchEdit) cost = calculateCreditCost("comfy-image");
+        else if (isGltchEdit) cost = calculateCreditCost(editHd ? "comfy-edit-hd" : "comfy-edit");
         else if (isGltchWan) cost = calculateCreditCost("comfy-video");
         else if (isZimage || isKrea2 || isComfyGen) cost = calculateCreditCost("comfy-image");
         else cost = calculateCreditCost("comfy-video");
@@ -950,6 +951,7 @@ const Index = () => {
             imageBase64_2: gltchImage2 || undefined,
             imageFilename2: gltchImage2Name || undefined,
             imageBase64_3: (gltchImage2 && gltchImage3) || undefined,
+            upscale: editHd || undefined,
             width: round8(Math.max(256, w)),
             height: round8(Math.max(256, h)),
             steps: 4, cfg: 1,
@@ -1552,7 +1554,7 @@ const Index = () => {
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary/5 border border-secondary/20 rounded">
                       <div className="w-1.5 h-1.5 rounded-full bg-secondary" />
                       <span className="font-mono-share text-tiny text-secondary/70">
-                        2 cr/edit — Flux 2 Klein Edit + LoRA
+                        {CREDIT_COSTS.comfyEdit} cr/edit — Flux 2 Klein Edit + LoRA
                       </span>
                     </div>
                     <div>
@@ -1658,6 +1660,23 @@ const Index = () => {
                         />
                       </div>
                     )}
+
+                    <label className="flex items-center justify-between gap-2 px-3 py-2 border border-purple-500/20 rounded cursor-pointer">
+                      <span className="font-mono-share text-tiny text-muted-foreground">
+                        HD (1.5x size, slower)
+                        <span className="text-secondary/70 ml-1.5">
+                          {CREDIT_COSTS.comfyEditHd > CREDIT_COSTS.comfyEdit
+                            ? `+${CREDIT_COSTS.comfyEditHd - CREDIT_COSTS.comfyEdit} cr`
+                            : "no extra cost"}
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={editHd}
+                        onChange={(e) => setEditHd(e.target.checked)}
+                        className="accent-purple-500 w-4 h-4"
+                      />
+                    </label>
 
                     {comfyModels.editLoras.length > 0 && (
                       <div>
