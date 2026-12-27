@@ -273,6 +273,12 @@ export interface VideoLoraEntry {
   nsfw?: boolean;
 }
 
+/** A queued job's original request, for the Redo button. */
+export interface RedoEntry {
+  kind: "generate" | "edit" | "video" | "ltx" | "t2v";
+  params: any;
+}
+
 export interface ComfyJob {
   id: string;
   status: "submitting" | "generating" | "done" | "error" | "cancelling";
@@ -1342,6 +1348,19 @@ export function useGrokApi() {
   // ── ComfyUI Functions ────────────────────────────────────────────────────
 
   // Shared submit + poll helper for ComfyUI workflows
+  // ── Redo ─────────────────────────────────────────────────────────
+  // What each queued job was asked for, kept in memory so "Redo" can send the
+  // same request again. Session-only on purpose: the entries hold the uploaded
+  // images, which never get written to storage for this.
+  const redoRegistry = useRef(new Map<string, RedoEntry>());
+  const rememberForRedo = useCallback((jobId: string, kind: RedoEntry["kind"], params: any) => {
+    const map = redoRegistry.current;
+    map.set(jobId, { kind, params });
+    while (map.size > 12) map.delete(map.keys().next().value as string);
+  }, []);
+  const getRedoInfo = useCallback((jobId: string | undefined): RedoEntry | null =>
+    (jobId && redoRegistry.current.get(jobId)) || null, []);
+
   const comfySubmitAndPoll = useCallback(async (
     body: Record<string, any>,
     opts: { pollInterval?: number; maxAttempts?: number; onPromptId?: (promptId: string) => void } = {},
@@ -1482,6 +1501,7 @@ export function useGrokApi() {
   }) => {
     const wfType = params.workflow || "txt2img";
     const jobId = `cj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    rememberForRedo(jobId, "generate", params);
     const label = params.prompt.length > 80 ? params.prompt.slice(0, 80) + "…" : params.prompt;
 
     const newJob: ComfyJob = {
@@ -1559,6 +1579,7 @@ export function useGrokApi() {
     testCredits?: boolean;
   }) => {
     const jobId = `cj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    rememberForRedo(jobId, "edit", params);
     const label = params.prompt.length > 80 ? params.prompt.slice(0, 80) + "…" : params.prompt;
 
     const newJob: ComfyJob = {
@@ -1654,6 +1675,7 @@ export function useGrokApi() {
   }) => {
     const wfType = params.workflow || "wan-video";
     const jobId = `cj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    rememberForRedo(jobId, "video", params);
     const label = params.prompt.length > 80 ? params.prompt.slice(0, 80) + "…" : params.prompt;
 
     const newJob: ComfyJob = {
@@ -1748,6 +1770,7 @@ export function useGrokApi() {
     const isI2v = !!params.imageBase64;
     const wfType = isI2v ? "ltx-animate" : "ltx-video";
     const jobId = `cj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    rememberForRedo(jobId, "ltx", params);
     const label = params.prompt.length > 80 ? params.prompt.slice(0, 80) + "…" : params.prompt;
 
     const newJob: ComfyJob = {
@@ -1831,6 +1854,7 @@ export function useGrokApi() {
     testCredits?: boolean;
   }) => {
     const jobId = `cj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    rememberForRedo(jobId, "t2v", params);
     const label = params.prompt.length > 80 ? params.prompt.slice(0, 80) + "…" : params.prompt;
 
     const newJob: ComfyJob = {
@@ -1931,6 +1955,21 @@ export function useGrokApi() {
     setError(null);
   }, []);
 
+  /** Send a finished or failed job's request again. A fixed seed is dropped,
+   *  or the redo would come back identical. Returns the new job id. */
+  const redoJob = useCallback((jobId: string): string | null => {
+    const entry = redoRegistry.current.get(jobId);
+    if (!entry) return null;
+    const params = { ...entry.params, seed: undefined };
+    switch (entry.kind) {
+      case "generate": return comfyGenerate(params) ?? null;
+      case "edit": return comfyEdit(params) ?? null;
+      case "video": return comfyVideo(params) ?? null;
+      case "ltx": return ltxVideo(params) ?? null;
+      case "t2v": return comfyTextToVideo(params) ?? null;
+    }
+  }, [comfyGenerate, comfyEdit, comfyVideo, ltxVideo, comfyTextToVideo]);
+
   return {
     isLoading,
     error,
@@ -1953,6 +1992,8 @@ export function useGrokApi() {
     comfyVideo,
     comfyTextToVideo,
     ltxVideo,
+    redoJob,
+    getRedoInfo,
     comfyPhase,
     comfyJobs,
     dismissComfyJob,

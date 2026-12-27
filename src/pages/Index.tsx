@@ -216,6 +216,8 @@ const Index = () => {
     comfyEdit,
     comfyVideo,
     comfyTextToVideo,
+    redoJob,
+    getRedoInfo,
     ltxVideo,
     comfyPhase,
     comfyJobs,
@@ -618,6 +620,34 @@ const Index = () => {
   const handleSelectPrompt = useCallback((prompt: string) => {
     setActivePrompt(prompt);
   }, []);
+
+  /** Redo: send a finished or failed job's exact request again (new seed). */
+  const handleRedo = (jobId: string) => {
+    const info = getRedoInfo(jobId);
+    if (!info) {
+      toast({ title: "Can't redo this one", description: "Redo works for jobs started since the page was last loaded.", variant: "destructive" });
+      return;
+    }
+    const p = info.params || {};
+    const raw =
+      info.kind === "generate" ? calculateCreditCost("comfy-image")
+      : info.kind === "edit" ? calculateCreditCost(p.upscale ? "comfy-edit-hd" : "comfy-edit")
+      : info.kind === "ltx" ? calculateCreditCost("comfy-ltx", 1, Math.max(1, Math.round((p.frameCount || 81) / 24)))
+      : calculateCreditCost(p.hdVideo ? "comfy-video-hd" : "comfy-video");
+    const cost = applyCreditDiscount(raw);
+    if (!adminBypass && effectiveApiMode === "credits") {
+      if (!creditsHook.hasEnoughCredits(cost)) {
+        toast({
+          title: isWeb3 ? "Not enough XRGE" : t("toast.insufficientCredits"),
+          description: isWeb3 ? `This costs ${costText(cost, true)}.` : t("toast.insufficientCreditsDesc", { cost }),
+          variant: "destructive",
+        });
+        return;
+      }
+      creditsHook.deductCreditsLocally(cost);
+    }
+    if (redoJob(jobId)) toast({ title: t("toast.jobQueued"), description: `Redo sent (${costText(cost, isWeb3)}).` });
+  };
 
   const handleEditImage = useCallback((imageUrl: string) => {
     setMode("edit-image");
@@ -2533,6 +2563,16 @@ const Index = () => {
                         }`}>
                         {mins}:{secs}
                       </span>
+                      {!isActive && getRedoInfo(job.id) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRedo(job.id)}
+                          title="Run this job again with the same settings"
+                          className="mr-5 px-1.5 py-0.5 rounded text-micro font-orbitron tracking-wider border border-purple-500/40 text-purple-300 hover:bg-purple-500/10 transition-colors"
+                        >
+                          REDO
+                        </button>
+                      )}
                     </div>
 
                     {/* Phase */}
@@ -2668,6 +2708,8 @@ const Index = () => {
               onDelete={deleteResult}
               onEditImage={handleEditImage}
               onAnimateImage={handleAnimateImage}
+              onRedo={handleRedo}
+              canRedo={(jobId) => !!getRedoInfo(jobId)}
               folders={foldersHook.folders}
               selectedFilter={foldersHook.selectedFilter}
               onSelectFilter={foldersHook.selectFilter}

@@ -228,6 +228,10 @@ interface ResultsGridProps {
   onDelete: (id: string) => void;
   onEditImage?: (imageUrl: string) => void;
   onAnimateImage?: (imageUrl: string) => void;
+  /** Redo: run the job that made a result again. Only offered while the
+   *  page still remembers that job's request. */
+  onRedo?: (jobId: string) => void;
+  canRedo?: (jobId: string | undefined) => boolean;
   // Folder props
   folders?: Folder[];
   selectedFilter?: FolderFilter;
@@ -1021,6 +1025,8 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
   onDelete,
   onEditImage,
   onAnimateImage,
+  onRedo,
+  canRedo,
   folders = [],
   selectedFilter = "all",
   onSelectFilter,
@@ -2533,6 +2539,18 @@ const ResultsGrid: React.FC<ResultsGridProps> = ({
                 >
                   <Film className="w-3.5 h-3.5" />
                   Animate
+                </Button>
+              )}
+              {currentResult?.jobId && onRedo && canRedo?.(currentResult.jobId) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-purple-300 text-xs gap-1 h-8 px-2.5 flex-1"
+                  title="Run this job again with the same settings"
+                  onClick={(e) => { e.stopPropagation(); onRedo(currentResult.jobId!); }}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Redo
                 </Button>
               )}
             </div>
