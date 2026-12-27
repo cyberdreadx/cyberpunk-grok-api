@@ -466,8 +466,8 @@ const Index = () => {
   const [renderAspect, setRenderAspect] = useState<RenderAspect>("16:9");
   // LTX renders its own, larger pair natively; every other engine uses the
   // WAN-native sizes. ANIMATE is unaffected — it sizes from the source image.
-  // HD video is only offered (and only tested) for clips up to ~5s.
-  const videoHdAllowed = comfyFrameCount <= 81;
+  // HD video is only offered (and only tested) for clips up to ~7s (113 frames).
+  const videoHdAllowed = comfyFrameCount <= 113;
   const videoHdOn = videoHd && videoHdAllowed;
   const [renderW, renderH] = RENDER_SIZES[renderAspect][renderEngine === "ltx" ? "ltx" : "comfy"];
   
@@ -1915,7 +1915,7 @@ const Index = () => {
                       <span className="font-mono-share text-tiny text-muted-foreground">
                         HD (1280 wide, about 3x slower)
                         <span className="text-secondary/70 ml-1.5">
-                          {videoHdAllowed ? `${CREDIT_COSTS.comfyVideoHd} cr` : "clips up to 5s only"}
+                          {videoHdAllowed ? `${CREDIT_COSTS.comfyVideoHd} cr` : "clips up to 7s only"}
                         </span>
                       </span>
                       <input
@@ -2126,7 +2126,7 @@ const Index = () => {
                       <span className="font-mono-share text-tiny text-muted-foreground">
                         HD (1280 wide, about 3x slower)
                         <span className="text-secondary/70 ml-1.5">
-                          {videoHdAllowed ? `${CREDIT_COSTS.comfyVideoHd} cr` : "clips up to 5s only"}
+                          {videoHdAllowed ? `${CREDIT_COSTS.comfyVideoHd} cr` : "clips up to 7s only"}
                         </span>
                       </span>
                       <input

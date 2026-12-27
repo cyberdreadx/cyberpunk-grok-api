@@ -1358,8 +1358,8 @@ const TXT2IMG_DEFAULT_NEGATIVE =
 
 
 const KLEIN_HD_MEGAPIXELS = 2.25;
-/** Longest clip (in frames, ~5s) that HD video accepts. */
-const HD_VIDEO_MAX_FRAMES = 81;
+/** Longest clip (in frames, ~7s) that HD video accepts. 7s HD measured 197s warm, 10s HD 329s (2026-12-27). */
+const HD_VIDEO_MAX_FRAMES = 113;
 
 export function buildFlux2KleinEditWorkflow(p: {
   prompt: string;
@@ -2153,10 +2153,11 @@ Rules:
       }
       const adminTestCredits = isAdminUser && (req.body.testCredits === true || adminChargeRequested(req));
       const hdVideo = workflowType === "gltch-wan" && req.body.hdVideo === true;
-      // HD is only tested up to a 5s clip; longer ones at 1280 are unmeasured
-      // for time and memory, so refuse them before any credits move.
+      // HD is capped at a 7s clip: 10s works but runs 5.5 minutes warm, too close
+      // to the app's wait limit once a cold start is added. Refuse longer clips
+      // before any credits move.
       if (hdVideo && Number(frameCount) > HD_VIDEO_MAX_FRAMES) {
-        return res.status(400).json({ error: "HD video is available for clips up to 5 seconds." });
+        return res.status(400).json({ error: "HD video is available for clips up to 7 seconds." });
       }
       const costKey = isKleinEditWorkflow(workflowType) && upscale ? "klein-hd"
         : isKleinEditWorkflow(workflowType) ? "klein"
