@@ -573,7 +573,11 @@ export function buildGltchWanWorkflow(p: {
       filename_prefix: "GltchWAN",
       format: "video/h264-mp4",
       pix_fmt: "yuv420p",
-      crf: 15,
+      // The worker returns the file inside the job result, and RunPod drops a
+      // result that is too big (delivered files top out around 14 MB). 64fps
+      // and the 1280 HD box both grow the file, so compression rises with the
+      // render box: 17 at the standard 832, about 24 at 1280.
+      crf: Math.min(26, Math.round(17 + 6 * Math.log2(Math.max(1, (p.resolution / 832) ** 2)))),
       save_metadata: true,
       trim_to_audio: false,
       pingpong: false,

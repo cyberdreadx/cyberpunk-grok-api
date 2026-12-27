@@ -137,6 +137,8 @@ function bannerDismissed(key: string): boolean {
   try { return localStorage.getItem(key) === "1"; } catch { return false; }
 }
 
+const WAN_AMBIENT_SOUND_UI = false;
+
 const Index = () => {
   const [simpleMode, setSimpleMode] = useState(() => localStorage.getItem("ui-mode") !== "advanced");
   // Keep the ring highlight on first visit, but the popover tooltip itself is gone.
@@ -2272,8 +2274,9 @@ const Index = () => {
                 </div>
               )}
 
-            {/* Ambient sound (MMAudio) — shared across comfy/gltch video engines only */}
-            {auth.isAuthenticated && (
+            {/* Ambient sound (MMAudio). Hidden: the worker no longer has the node and
+                the feature is not wanted. The server ignores the flag as well. */}
+            {WAN_AMBIENT_SOUND_UI && auth.isAuthenticated && (
               (mode === "text-to-video" && renderEngine === "comfy") ||
               (mode === "image-to-video" && (animateEngine === "gltch" || animateEngine === "comfy"))
             ) && (

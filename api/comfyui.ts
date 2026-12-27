@@ -453,6 +453,8 @@ export function buildLtxWorkflow(p: {
   withAudio: boolean;
   /** Double the frame rate with a RIFE pass after decode (24 → 48fps). */
   smooth?: boolean;
+  /** Override the encode quality (lower = bigger file). Testing only. */
+  crf?: number;
 }): Record<string, any> {
   const fps = p.frameRate || 24;
   // LTX requires spatial dims divisible by 32 and frame count = 8n+1.
@@ -586,7 +588,9 @@ export function buildLtxWorkflow(p: {
       filename_prefix: "GltchLTX",
       format: "video/h264-mp4",
       pix_fmt: "yuv420p",
-      crf: 19,
+      // Twice the frames makes a bigger file, and RunPod drops a job result
+      // that is too big, so the smoothed encode is compressed a little harder.
+      crf: p.crf ?? (p.smooth ? 23 : 19),
       save_metadata: false,
       trim_to_audio: false,
       pingpong: false,
@@ -1357,6 +1361,13 @@ const TXT2IMG_DEFAULT_NEGATIVE =
   "cgi, 3d render, cartoon, anime, illustration, drawing, painting, sketch, plastic skin, smooth skin, airbrushed, doll-like, mannequin, blurry, low quality, worst quality, jpeg artifacts, deformed, bad anatomy, bad proportions, extra limbs, missing limbs, disfigured, ugly, watermark, text, signature, cropped";
 
 
+/**
+ * Ambient sound (MMAudio) on WAN videos. Off: the node was removed from the
+ * worker image in Feb 2026, so a request for it failed outright, and Brandon
+ * does not want background-noise audio (2026-12-27). Requests asking for it
+ * now render silent instead of failing.
+ */
+const WAN_AMBIENT_SOUND = false;
 const KLEIN_HD_MEGAPIXELS = 2.25;
 /** Longest clip (in frames, ~7s) that HD video accepts. 7s HD measured 197s warm, 10s HD 329s (2026-12-27). */
 const HD_VIDEO_MAX_FRAMES = 113;
@@ -2374,7 +2385,7 @@ Rules:
           videoLoraLow: resolvedVideoLoraLow,
           videoLoraStrength: Number(videoLoraStrength),
           videoLoraPass: (["high", "low", "both"].includes(videoLoraPass) ? videoLoraPass : "both") as "high" | "low" | "both",
-          audioMode: (["none", "ambient"].includes(audioMode) ? audioMode : "none") as "none" | "ambient",
+          audioMode: (WAN_AMBIENT_SOUND && audioMode === "ambient" ? "ambient" : "none") as "none" | "ambient",
           audioPrompt: audioPrompt || undefined,
         });
       } else if (workflowType === "gltch-wan") {
@@ -2429,7 +2440,7 @@ Rules:
           videoLoraLow: resolvedGltchLoraLow,
           videoLoraStrength: Number(videoLoraStrength),
           videoLoraPass: (["high", "low", "both"].includes(videoLoraPass) ? videoLoraPass : "both") as "high" | "low" | "both",
-          audioMode: (["none", "ambient"].includes(audioMode) ? audioMode : "none") as "none" | "ambient",
+          audioMode: (WAN_AMBIENT_SOUND && audioMode === "ambient" ? "ambient" : "none") as "none" | "ambient",
           audioPrompt: audioPrompt || undefined,
         }) : buildGltchWanWorkflow({
           prompt: prompt.trim(),
@@ -2450,7 +2461,7 @@ Rules:
           videoLoraLow: resolvedGltchLoraLow,
           videoLoraStrength: Number(videoLoraStrength),
           videoLoraPass: (["high", "low", "both"].includes(videoLoraPass) ? videoLoraPass : "both") as "high" | "low" | "both",
-          audioMode: (["none", "ambient"].includes(audioMode) ? audioMode : "none") as "none" | "ambient",
+          audioMode: (WAN_AMBIENT_SOUND && audioMode === "ambient" ? "ambient" : "none") as "none" | "ambient",
           audioPrompt: audioPrompt || undefined,
         });
       } else if (workflowType === "longlook") {
@@ -2562,7 +2573,7 @@ Output must be exactly formatted as: "***1***Prompt1***2***Prompt2***3***Prompt3
           videoLoraLow: resolvedVideoLoraLow2,
           videoLoraStrength: Number(videoLoraStrength),
           videoLoraPass: (["high", "low", "both"].includes(videoLoraPass) ? videoLoraPass : "both") as "high" | "low" | "both",
-          audioMode: (["none", "ambient"].includes(audioMode) ? audioMode : "none") as "none" | "ambient",
+          audioMode: (WAN_AMBIENT_SOUND && audioMode === "ambient" ? "ambient" : "none") as "none" | "ambient",
           audioPrompt: audioPrompt || undefined,
         });
       } else if (isKleinEditWorkflow(workflowType)) {
