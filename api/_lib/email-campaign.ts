@@ -9,7 +9,7 @@
  */
 
 import { unsubUrl } from "./notification-prefs";
-import { getResend, getFromAddress, logEmail, buildAnnouncementHtml, buildV47AnnouncementHtml, buildV48AnnouncementHtml, buildV49SubscriptionFixHtml, buildV52AnnouncementHtml, buildV53AnnouncementHtml, buildV55AnnouncementHtml, buildV56AnnouncementHtml, buildLaunchAnnouncementHtml, buildCrackdownAnnouncementHtml, buildSubscribePromoHtml, buildEditionsAnnouncementHtml, buildV58AnnouncementHtml } from "./email";
+import { getResend, getFromAddress, logEmail, buildAnnouncementHtml, buildV47AnnouncementHtml, buildV48AnnouncementHtml, buildV49SubscriptionFixHtml, buildV52AnnouncementHtml, buildV53AnnouncementHtml, buildV55AnnouncementHtml, buildV56AnnouncementHtml, buildLaunchAnnouncementHtml, buildCrackdownAnnouncementHtml, buildSubscribePromoHtml, buildEditionsAnnouncementHtml, buildV58AnnouncementHtml, buildHdAnnouncementHtml } from "./email";
 
 export const CAMPAIGN_CONFIG_KEY = "active_email_campaign";
 
@@ -39,6 +39,7 @@ export const DEFAULT_CAMPAIGN_SUBJECTS: Record<string, string> = {
   promo_subscribe_2026_09: "⚡ More credits for less — GLTCH Runner plans from $9",
   announcement_editions_2026_10: "🌐 One GLTCH account, three ways in: Web3 + Studio are live",
   announcement_v58_2026_12: "💸 LTX video is 43% cheaper, and everything looks sharper",
+  announcement_hd_2026_12: "🎬 HD video is here, and every clip is smoother",
 };
 
 export function getAnnouncementHtmlForCampaign(campaign: string): string {
@@ -67,6 +68,8 @@ export function getAnnouncementHtmlForCampaign(campaign: string): string {
       return buildEditionsAnnouncementHtml();
     case "announcement_v58_2026_12":
       return buildV58AnnouncementHtml();
+    case "announcement_hd_2026_12":
+      return buildHdAnnouncementHtml();
     default:
       return buildAnnouncementHtml();
   }

@@ -1554,6 +1554,62 @@ export function buildV58AnnouncementHtml(): string {
 }
 
 /**
+ * HD + smoother video announcement (2026-12-27). Every claim here was measured
+ * the day it shipped: HD video 1280 wide up to 7s at 30 credits, HD edits 1.5x
+ * per side at no surcharge, GLTCH video 64fps, LTX 48fps, long GLTCH clips
+ * chained so they no longer loop. Links are plain: no user id, no tracking.
+ */
+export function buildHdAnnouncementHtml(): string {
+  return `
+    <div style="font-family: 'Courier New', monospace; background: #0a0a0f; color: #e0e0e0; padding: 32px; max-width: 540px; margin: 0 auto;">
+      <div style="border: 1px solid #00f0ff33; padding: 28px; border-radius: 4px;">
+
+        <h1 style="color: #00f0ff; font-size: 22px; letter-spacing: 4px; margin: 0 0 6px; text-align: center;">
+          GLTCHRUNNER
+        </h1>
+        <p style="color: #ff00e599; font-size: 11px; letter-spacing: 5px; text-align: center; margin: 0 0 28px;">
+          NEW // HD_AND_SMOOTHER
+        </p>
+
+        <div style="background: linear-gradient(135deg, #00f0ff15, #ff00e515); border: 1px solid #00f0ff66; padding: 18px; border-radius: 4px; margin: 0 0 24px; text-align: center;">
+          <p style="color: #00f0ff; font-size: 12px; letter-spacing: 3px; margin: 0 0 8px;">🎬 HD VIDEO IS HERE</p>
+          <p style="font-size: 13px; color: #c0c0c0; margin: 0; line-height: 1.6;">
+            GLTCH video now has an <strong style="color:#fff;">HD switch</strong>: clips render 1280 pixels wide, up from 832, for <strong style="color:#00f0ff;">30 credits</strong>. It works on clips up to 7 seconds. Look for the HD box under the video and animate settings.
+          </p>
+        </div>
+
+        <div style="border: 1px solid #ff00e544; padding: 18px; border-radius: 4px; margin: 0 0 24px;">
+          <p style="color: #ff00e5; font-size: 12px; letter-spacing: 3px; margin: 0 0 8px;">🖼️ HD EDITS, NO EXTRA CREDITS</p>
+          <p style="font-size: 13px; color: #c0c0c0; margin: 0; line-height: 1.6;">
+            GLTCH image edits have an HD switch too. It makes the result 1.5 times larger on each side, and right now it costs the same 3 credits as a standard edit.
+          </p>
+        </div>
+
+        <div style="border: 1px solid #00f0ff33; padding: 18px; border-radius: 4px; margin: 0 0 24px;">
+          <p style="color: #00f0ff; font-size: 12px; letter-spacing: 3px; margin: 0 0 10px;">⚡ SMOOTHER, LONGER VIDEO</p>
+          <ul style="font-size: 13px; color: #c0c0c0; margin: 0; padding: 0 0 0 18px; line-height: 1.8;">
+            <li><strong style="color:#fff;">GLTCH video plays at 64 frames per second</strong>, double what it was, at the same price</li>
+            <li><strong style="color:#fff;">LTX video plays at 48 frames per second</strong>, up from 24, with sound still in sync</li>
+            <li><strong style="color:#fff;">10 and 15 second GLTCH clips keep moving forward</strong> and no longer loop back to the start</li>
+          </ul>
+        </div>
+
+        <div style="text-align: center; margin: 0 0 24px;">
+          <a href="https://grokrunner.gltch.app" style="display: inline-block; background: linear-gradient(135deg, #00f0ff, #ff00e5); color: #0a0a0f; text-decoration: none; padding: 13px 32px; border-radius: 4px; font-weight: bold; letter-spacing: 2px; font-size: 13px;">
+            TRY HD
+          </a>
+        </div>
+
+        <p style="color: #808080; font-size: 12px; text-align: center; margin: 0; line-height: 1.6;">
+          See you in the grid.
+        </p>
+
+      </div>
+    </div>
+  `;
+}
+
+/**
  * Editions announcement (2026-10): Studio and Web3 share Runner's accounts.
  * Links are plain — no user id, no tracking parameters — on purpose.
  */
