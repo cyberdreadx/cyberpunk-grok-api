@@ -318,6 +318,16 @@ export function buildGltchWanWorkflow(p: {
   const splitStep = Math.max(1, Math.floor(p.steps / 2));
   const shift = p.shift ?? 8;
 
+  // WAN 2.2 was trained on ~5s clips; past ~7s (113 frames) it drifts back to
+  // its start frame and the clip visibly loops. Longer requests are rendered
+  // as chained 81-frame segments, each starting from the last frame of the one
+  // before: 161 frames = 2 segments, 241 = 3.
+  const SEGMENT_FRAMES = 81;
+  const segments = p.frameCount > 113
+    ? Math.min(3, Math.max(2, Math.round((p.frameCount - 1) / (SEGMENT_FRAMES - 1))))
+    : 1;
+  const segmentLength = segments > 1 ? SEGMENT_FRAMES : p.frameCount;
+
   const highModel = process.env.COMFYUI_GLTCH_HIGH_MODEL || "wan22EnhancedNSFWSVICamera_nsfwFASTMOVEV2Q8H.gguf";
   const lowModel = process.env.COMFYUI_GLTCH_LOW_MODEL || "wan22EnhancedNSFWSVICamera_nsfwFASTMOVEV2Q8L.gguf";
   const isGguf = highModel.endsWith(".gguf") || lowModel.endsWith(".gguf");
@@ -394,7 +404,7 @@ export function buildGltchWanWorkflow(p: {
         start_image: ["94", 0],
         width: ["94", 1],
         height: ["94", 2],
-        length: p.frameCount,
+        length: segmentLength,
         batch_size: 1,
       },
     },
@@ -501,6 +511,50 @@ export function buildGltchWanWorkflow(p: {
     inputs: { samples: ["2", 0], vae: ["7", 0] },
   };
 
+  // ── Chained segments (clips longer than ~7s) ──
+  // Each extra segment re-runs conditioning, both sampler passes and decode
+  // from the previous segment's last frame, then drops its own first frame
+  // (a copy of that last frame) before being appended.
+  let framesNode: [string, number] = ["4", 0];
+  let prevDecode: [string, number] = ["4", 0];
+  for (let k = 1; k < segments; k++) {
+    const id = (n: number) => String(300 + k * 20 + n);
+    workflow[id(0)] = { class_type: "ImageFromBatch", inputs: { image: prevDecode, batch_index: segmentLength - 1, length: 1 } };
+    workflow[id(1)] = { class_type: "CLIPVisionEncode", inputs: { clip_vision: ["50", 0], image: [id(0), 0], crop: "none" } };
+    workflow[id(2)] = {
+      class_type: "WanImageToVideo",
+      inputs: {
+        positive: ["13", 0], negative: ["6", 0], vae: ["7", 0],
+        clip_vision_output: [id(1), 0], start_image: [id(0), 0],
+        width: ["94", 1], height: ["94", 2], length: segmentLength, batch_size: 1,
+      },
+    };
+    workflow[id(3)] = {
+      class_type: "KSamplerAdvanced",
+      inputs: {
+        model: ["8", 0], positive: [id(2), 0], negative: [id(2), 1], latent_image: [id(2), 2],
+        add_noise: "enable", noise_seed: p.seed + k, steps: p.steps, cfg: p.cfg,
+        sampler_name: "euler", scheduler: "simple",
+        start_at_step: 0, end_at_step: splitStep, return_with_leftover_noise: "enable",
+      },
+    };
+    workflow[id(4)] = { class_type: "easy cleanGpuUsed", inputs: { anything: [id(3), 0] } };
+    workflow[id(5)] = {
+      class_type: "KSamplerAdvanced",
+      inputs: {
+        model: ["9", 0], positive: [id(2), 0], negative: [id(2), 1], latent_image: [id(4), 0],
+        add_noise: "disable", noise_seed: p.seed + k, steps: p.steps, cfg: p.cfg,
+        sampler_name: "euler", scheduler: "simple",
+        start_at_step: splitStep, end_at_step: 10000, return_with_leftover_noise: "disable",
+      },
+    };
+    workflow[id(6)] = { class_type: "VAEDecode", inputs: { samples: [id(5), 0], vae: ["7", 0] } };
+    workflow[id(7)] = { class_type: "ImageFromBatch", inputs: { image: [id(6), 0], batch_index: 1, length: segmentLength - 1 } };
+    workflow[id(8)] = { class_type: "ImageBatch", inputs: { image1: framesNode, image2: [id(7), 0] } };
+    prevDecode = [id(6), 0];
+    framesNode = [id(8), 0];
+  }
+
   // MMAudio ambient sound generation (optional)
   const audioMode = p.audioMode || "none";
   let audioNodeId: string | undefined;
@@ -531,7 +585,7 @@ export function buildGltchWanWorkflow(p: {
   workflow["75"] = {
     class_type: "RIFEInterpolation",
     inputs: {
-      images: ["4", 0],
+      images: framesNode,
       source_fps: 16,
       target_fps: 32,
       scale: 1.0,
