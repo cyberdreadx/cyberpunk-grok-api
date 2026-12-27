@@ -18,6 +18,11 @@ interface SimpleModeProps {
   /** Set by deep links (Library edit/animate, shared prompts). */
   initialPrompt?: string;
   initialImageUrl?: string;
+  /** HD edit toggle. Left out when the active edit engine has no HD option. */
+  editHd?: boolean;
+  onEditHdChange?: (on: boolean) => void;
+  /** Extra credits HD costs over a standard edit (0 = free). */
+  editHdExtra?: number;
 }
 
 type SimpleTab = { id: GrokMode; labelKey: string; shortKey: string; icon: React.ElementType; descKey: string };
@@ -81,6 +86,9 @@ const SimpleMode: React.FC<SimpleModeProps> = ({
   currentMode,
   initialPrompt,
   initialImageUrl,
+  editHd,
+  onEditHdChange,
+  editHdExtra = 0,
 }) => {
   const { t } = useTranslation();
   const [prompt, setPrompt] = useState("");
@@ -359,6 +367,22 @@ const SimpleMode: React.FC<SimpleModeProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* HD toggle (edits only) */}
+      {activeTab === "edit-image" && onEditHdChange && (
+        <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border/40 bg-card/30 cursor-pointer">
+          <span className="font-mono-share text-tiny text-muted-foreground">
+            HD (1.5x size, slower)
+            <span className="text-primary/70 ml-1.5">{editHdExtra > 0 ? `+${editHdExtra} cr` : "no extra cost"}</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={!!editHd}
+            onChange={(e) => onEditHdChange(e.target.checked)}
+            className="accent-primary w-4 h-4"
+          />
+        </label>
       )}
 
       {/* Generate button */}

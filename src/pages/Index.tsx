@@ -1406,6 +1406,11 @@ const Index = () => {
                 currentMode={mode}
                 initialPrompt={activePrompt}
                 initialImageUrl={activeImageUrl}
+                {...(editEngine === "gltch" ? {
+                  editHd,
+                  onEditHdChange: setEditHd,
+                  editHdExtra: CREDIT_COSTS.comfyEditHd - CREDIT_COSTS.comfyEdit,
+                } : {})}
               />
             </div>
           </section>
