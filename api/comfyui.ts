@@ -1602,6 +1602,16 @@ export function buildFlux2KleinEditWorkflow(p: {
   return workflow;
 }
 
+/** Undo the LTX smoothing tail in place: node 21 reads the decode again at the native rate. */
+function stripLtxSmoothing(workflow: any): void {
+  const rife = workflow?.["26"], combine = workflow?.["21"];
+  if (rife?.class_type !== "RIFEInterpolation" || combine?.class_type !== "VHS_VideoCombine") return;
+  if (combine.inputs?.images?.[0] !== "26") return;
+  combine.inputs.images = rife.inputs.images;
+  combine.inputs.frame_rate = rife.inputs.source_fps;
+  delete workflow["26"];
+}
+
 // ---- RunPod helpers ----
 
 const RUNPOD_API_BASE = "https://api.runpod.ai/v2";
@@ -1625,6 +1635,9 @@ async function runpodRequest(
   if (path === "/run" && method === "POST") {
     const pool = await shouldOverflow(endpoint).catch((e) => { console.error("[vast] route check failed:", e?.message); return null; });
     if (pool) {
+      // Overflow workers run an older image whose RIFE node is unpatched, so
+      // an LTX job sent there goes out at its native 24fps.
+      stripLtxSmoothing(body?.input?.workflow);
       const id = await enqueueVastJob(pool, endpoint, body?.input ?? {});
       return new Response(JSON.stringify({ id, status: "IN_QUEUE" }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -2596,6 +2609,11 @@ Output must be exactly formatted as: "***1***Prompt1***2***Prompt2***3***Prompt3
           seed: actualSeed,
           imageFilename: workflowType === "ltx-animate" ? imageFilename! : undefined,
           withAudio: req.body.ltxAudio !== false,
+          // 24 → 48fps RIFE pass. Measured 2026-12-27 on a warm H200 worker:
+          // at most ~18s added to a 5s clip and ~21s to a 15s clip (the test
+          // re-used cached sampling, so those figures are the pass itself plus
+          // the encode). Set LTX_SMOOTH=0 to turn it off.
+          smooth: process.env.LTX_SMOOTH !== "0",
         });
       } else if (workflowType === "krea2") {
         workflow = buildKrea2Workflow({
