@@ -23,6 +23,10 @@ interface SimpleModeProps {
   onEditHdChange?: (on: boolean) => void;
   /** Extra credits HD costs over a standard edit (0 = free). */
   editHdExtra?: number;
+  /** HD video toggle. Left out when the active video engine has no HD option. */
+  videoHd?: boolean;
+  onVideoHdChange?: (on: boolean) => void;
+  videoHdCost?: number;
 }
 
 type SimpleTab = { id: GrokMode; labelKey: string; shortKey: string; icon: React.ElementType; descKey: string };
@@ -89,6 +93,9 @@ const SimpleMode: React.FC<SimpleModeProps> = ({
   editHd,
   onEditHdChange,
   editHdExtra = 0,
+  videoHd,
+  onVideoHdChange,
+  videoHdCost,
 }) => {
   const { t } = useTranslation();
   const [prompt, setPrompt] = useState("");
@@ -380,6 +387,22 @@ const SimpleMode: React.FC<SimpleModeProps> = ({
             type="checkbox"
             checked={!!editHd}
             onChange={(e) => onEditHdChange(e.target.checked)}
+            className="accent-primary w-4 h-4"
+          />
+        </label>
+      )}
+
+      {/* HD toggle (video only) */}
+      {activeTab === "image-to-video" && onVideoHdChange && (
+        <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-border/40 bg-card/30 cursor-pointer">
+          <span className="font-mono-share text-tiny text-muted-foreground">
+            HD (1280 wide, about 3x slower)
+            {videoHdCost !== undefined && <span className="text-primary/70 ml-1.5">{videoHdCost} cr</span>}
+          </span>
+          <input
+            type="checkbox"
+            checked={!!videoHd}
+            onChange={(e) => onVideoHdChange(e.target.checked)}
             className="accent-primary w-4 h-4"
           />
         </label>

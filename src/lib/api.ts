@@ -172,6 +172,8 @@ export const CREDIT_COSTS = {
   comfyEdit: 3,
   comfyEditHd: 3, // HD surcharge waived 2026-12-26 (was 4)
   comfyVideo: 15,
+  /** HD video: 1280-wide render, about 3.4x the GPU time of standard */
+  comfyVideoHd: 30,
   comfyLtxPerSec: 4, // LTX-2.3 priced per second of output (native audio included)
 } as const;
 
@@ -180,7 +182,7 @@ export type CreditMode =
   | "text-to-image-2k" | "edit-image-2k" | "text-to-image-pro-2k" | "edit-image-pro-2k"
   | "text-to-video" | "image-to-video"
   | "gltch-edit" | "gltch-edit-hd"
-  | "comfy-image" | "comfy-image-hd" | "comfy-edit" | "comfy-edit-hd" | "comfy-video" | "comfy-ltx";
+  | "comfy-image" | "comfy-image-hd" | "comfy-edit" | "comfy-edit-hd" | "comfy-video" | "comfy-video-hd" | "comfy-ltx";
 
 /** Calculate credit cost for a given action. */
 export function calculateCreditCost(
@@ -222,6 +224,8 @@ export function calculateCreditCost(
       return CREDIT_COSTS.comfyEditHd;
     case "comfy-video":
       return CREDIT_COSTS.comfyVideo;
+    case "comfy-video-hd":
+      return CREDIT_COSTS.comfyVideoHd;
     case "comfy-ltx":
       return CREDIT_COSTS.comfyLtxPerSec * videoDurationSeconds;
     default:

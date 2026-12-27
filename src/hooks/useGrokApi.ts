@@ -1637,6 +1637,8 @@ export function useGrokApi() {
     seed?: number;
     useRife?: boolean;
     useUpscale?: boolean;
+    /** HD: 1280-wide render (billed at the HD video price). */
+    hdVideo?: boolean;
     simpleWan?: boolean;
     videoLora?: string;
     videoLoraStrength?: number;
@@ -1682,6 +1684,7 @@ export function useGrokApi() {
           seed: params.seed,
           useRife: params.useRife ?? true,
           useUpscale: params.useUpscale ?? false,
+          ...(params.hdVideo ? { hdVideo: true } : {}),
           simpleWan: params.simpleWan ?? false,
           videoLora: params.videoLora,
           videoLoraStrength: params.videoLoraStrength,
@@ -1817,6 +1820,8 @@ export function useGrokApi() {
     shift?: number;
     useRife?: boolean;
     useUpscale?: boolean;
+    /** HD: 1280-wide render (billed at the HD video price). */
+    hdVideo?: boolean;
     simpleWan?: boolean;
     videoLora?: string;
     videoLoraStrength?: number;
@@ -1839,6 +1844,7 @@ export function useGrokApi() {
 
     (async () => {
       try {
+        const hdDim = (v: number) => params.hdVideo ? Math.round((v * 1280) / 832 / 32) * 32 : v;
         // Phase 1: Generate start frame via Z-Image Turbo (skipCredits — video step pays for both)
         setComfyJobs(prev => prev.map(j => j.id === jobId
           ? { ...j, status: "generating", phase: "Generating start frame (Z-Image Turbo)..." }
@@ -1847,8 +1853,10 @@ export function useGrokApi() {
         const imgResult = await comfySubmitAndPoll({
           workflow: "zimage",
           prompt: params.prompt,
-          width: params.width || 832,
-          height: params.height || 480,
+          // HD scales the start frame with the video, so WAN isn't enlarging a
+          // small still. Multiples of 32 keep Z-Image happy.
+          width: hdDim(params.width || 832),
+          height: hdDim(params.height || 480),
           steps: 8,
           cfg: 1,
           skipCredits: true,
@@ -1876,6 +1884,7 @@ export function useGrokApi() {
           shift: params.shift,
           useRife: params.useRife ?? true,
           useUpscale: params.useUpscale ?? false,
+          ...(params.hdVideo ? { hdVideo: true } : {}),
           simpleWan: params.simpleWan ?? false,
           videoLora: params.videoLora,
           videoLoraStrength: params.videoLoraStrength,

@@ -207,9 +207,11 @@ const COMFY_COSTS: Record<string, number> = {
   "qwen-edit-hd": 3,
   "wan-video": 15,
   "gltch-wan": 15,
-  // HD video surcharge waived 2026-12-26 ("free for now"): every GLTCH WAN video
-  // now gets the 64fps pass that HD used to add. Was 18.
-  "gltch-wan-hd": 15,
+  // HD video = 1280-wide render instead of 832 (request field `hdVideo`).
+  // Measured 2026-12-27 on a warm worker: 113-127s against 35s standard for a
+  // 5s clip, about 3.4x the GPU time. The old `useUpscale` flag no longer
+  // bills as HD: 64fps is on every video now.
+  "gltch-wan-hd": 30,
   // LTX (ltx-video / ltx-animate) is NOT flat — priced per second of output below
   // (H200-only worker; longer clips burn more GPU). See ltxCostForFrames().
 };
@@ -1341,6 +1343,8 @@ const TXT2IMG_DEFAULT_NEGATIVE =
 
 
 const KLEIN_HD_MEGAPIXELS = 2.25;
+/** Longest clip (in frames, ~5s) that HD video accepts. */
+const HD_VIDEO_MAX_FRAMES = 81;
 
 export function buildFlux2KleinEditWorkflow(p: {
   prompt: string;
@@ -2120,9 +2124,15 @@ Rules:
         }
       }
       const adminTestCredits = isAdminUser && (req.body.testCredits === true || adminChargeRequested(req));
+      const hdVideo = workflowType === "gltch-wan" && req.body.hdVideo === true;
+      // HD is only tested up to a 5s clip; longer ones at 1280 are unmeasured
+      // for time and memory, so refuse them before any credits move.
+      if (hdVideo && Number(frameCount) > HD_VIDEO_MAX_FRAMES) {
+        return res.status(400).json({ error: "HD video is available for clips up to 5 seconds." });
+      }
       const costKey = isKleinEditWorkflow(workflowType) && upscale ? "klein-hd"
         : isKleinEditWorkflow(workflowType) ? "klein"
-          : workflowType === "gltch-wan" && useVidUpscale ? "gltch-wan-hd"
+          : hdVideo ? "gltch-wan-hd"
             : workflowType;
       const isLtxWorkflow = workflowType === "ltx-video" || workflowType === "ltx-animate";
       // An unpriced workflowType used to fall back to 1 credit while still
@@ -2339,7 +2349,13 @@ Rules:
           audioPrompt: audioPrompt || undefined,
         });
       } else if (workflowType === "gltch-wan") {
-        const resolution = Math.min(1280, Math.max(480, Number(req.body.resolution) || 832));
+        // Standard renders fit an 832 box; HD scales that box up to 1280. The
+        // standard cap stops a hand-built request getting HD size at the
+        // standard price.
+        const baseResolution = Math.min(832, Math.max(480, Number(req.body.resolution) || 832));
+        const resolution = hdVideo
+          ? Math.min(1280, Math.round((baseResolution * 1280) / 832 / 16) * 16)
+          : baseResolution;
         const useSimpleGltch = req.body.simpleWan === true || process.env.COMFYUI_GLTCH_SIMPLE === "1";
 
         let resolvedGltchLora: string | undefined;

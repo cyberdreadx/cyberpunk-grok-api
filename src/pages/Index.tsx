@@ -456,6 +456,7 @@ const Index = () => {
   const [comfyWidth, setComfyWidth] = useState(832);
   const [comfyHeight, setComfyHeight] = useState(480);
   const [comfyFrameCount, setComfyFrameCount] = useState(81);
+  const [videoHd, setVideoHd] = useState(false);
 
   /* RENDER output shape. Kept apart from comfyWidth/comfyHeight, which belong
      to the GLTCH edit picker and carry a 0x0 "AUTO" sentinel that means
@@ -465,6 +466,9 @@ const Index = () => {
   const [renderAspect, setRenderAspect] = useState<RenderAspect>("16:9");
   // LTX renders its own, larger pair natively; every other engine uses the
   // WAN-native sizes. ANIMATE is unaffected — it sizes from the source image.
+  // HD video is only offered (and only tested) for clips up to ~5s.
+  const videoHdAllowed = comfyFrameCount <= 81;
+  const videoHdOn = videoHd && videoHdAllowed;
   const [renderW, renderH] = RENDER_SIZES[renderAspect][renderEngine === "ltx" ? "ltx" : "comfy"];
   
   const [comfyVideoLora, setComfyVideoLora] = useState("none");
@@ -770,13 +774,13 @@ const Index = () => {
     if (seedTier === "seedance-fast") return 8 * videoSettings.duration;   // SEEDANCE 2.0 Fast: 8 cr/s
     if (seedTier === "seedance-pro") return 25 * videoSettings.duration;   // SEEDANCE 2.0 Pro: 25 cr/s
     if (seedTier === "ltx") return calculateCreditCost("comfy-ltx", 1, Math.max(1, Math.round(comfyFrameCount / 24))); // LTX-2.3 — per second of output (24fps), CREDIT_COSTS.comfyLtxPerSec
-    if (isComfyRender || isComfyAnimate || isGltchWan) return calculateCreditCost("comfy-video");
+    if (isComfyRender || isComfyAnimate || isGltchWan) return calculateCreditCost(videoHdOn && !isComfyAnimate ? "comfy-video-hd" : "comfy-video");
     if (isGrokRender || isGrokAnimate) return calculateCreditCost("text-to-video", 1, videoSettings.duration);
     // Grok generate (text-to-image)
     const is2k = (settings.resolution || "1k") === "2k";
     const cm: CreditMode = grokPro && is2k ? "text-to-image-pro-2k" : grokPro ? "text-to-image-pro" : is2k ? "text-to-image-2k" : "text-to-image";
     return calculateCreditCost(cm, settings.count);
-  }, [mode, editEngine, genEngine, renderEngine, animateEngine, settings, grokPro, editHd, comfyFrameCount, videoSettings.duration, effectiveApiMode]);
+  }, [mode, editEngine, genEngine, renderEngine, animateEngine, settings, grokPro, editHd, videoHdOn, comfyFrameCount, videoSettings.duration, effectiveApiMode]);
   const previewCreditCost = React.useMemo(
     () => rawPreviewCreditCost == null ? undefined : applyCreditDiscount(rawPreviewCreditCost),
     [rawPreviewCreditCost, applyCreditDiscount],
@@ -907,9 +911,9 @@ const Index = () => {
         let cost: number;
         if (isGrokEdit) cost = calculateCreditCost(grokPro ? "edit-image-pro" : "edit-image", settings.count);
         else if (isGltchEdit) cost = calculateCreditCost(editHd ? "comfy-edit-hd" : "comfy-edit");
-        else if (isGltchWan) cost = calculateCreditCost("comfy-video");
+        else if (isGltchWan) cost = calculateCreditCost(videoHdOn ? "comfy-video-hd" : "comfy-video");
         else if (isZimage || isKrea2 || isComfyGen) cost = calculateCreditCost("comfy-image");
-        else cost = calculateCreditCost("comfy-video");
+        else cost = calculateCreditCost(videoHdOn && isComfyRender ? "comfy-video-hd" : "comfy-video");
         creditsHook.deductCreditsLocally(applyCreditDiscount(cost));
       }
 
@@ -1012,7 +1016,7 @@ const Index = () => {
             steps: 4, cfg: 1,
             frameCount: comfyFrameCount,
             resolution: Math.max(renderW, renderH), shift: 8,
-            useRife: true, useUpscale: true,
+            useRife: true, useUpscale: false, hdVideo: videoHdOn,
             videoLora: comfyVideoLora !== "none" ? comfyVideoLora : undefined,
             videoLoraStrength: comfyVideoLoraStrength,
             videoLoraPass: comfyVideoLoraPass,
@@ -1075,7 +1079,7 @@ const Index = () => {
               frameCount: comfyFrameCount,
               steps: 4, cfg: 1,
               seed: parsedSeedWan,
-              useRife: false, useUpscale: false,
+              useRife: false, useUpscale: false, hdVideo: videoHdOn,
               workflow: "gltch-wan",
               resolution: 832, shift: 8,
               videoLora: comfyVideoLora !== "none" ? comfyVideoLora : undefined,
@@ -1094,7 +1098,7 @@ const Index = () => {
               frameCount: comfyFrameCount,
               steps: 4, cfg: 1,
               resolution: 832, shift: 8,
-              useRife: false, useUpscale: false,
+              useRife: false, useUpscale: false, hdVideo: videoHdOn,
               videoLora: comfyVideoLora !== "none" ? comfyVideoLora : undefined,
               videoLoraStrength: comfyVideoLoraStrength,
               videoLoraPass: comfyVideoLoraPass,
@@ -1410,6 +1414,11 @@ const Index = () => {
                   editHd,
                   onEditHdChange: setEditHd,
                   editHdExtra: CREDIT_COSTS.comfyEditHd - CREDIT_COSTS.comfyEdit,
+                } : {})}
+                {...(animateEngine === "gltch" && videoHdAllowed ? {
+                  videoHd: videoHdOn,
+                  onVideoHdChange: setVideoHd,
+                  videoHdCost: CREDIT_COSTS.comfyVideoHd,
                 } : {})}
               />
             </div>
@@ -1902,6 +1911,21 @@ const Index = () => {
                 {/* Comfy RENDER settings */}
                 {renderEngine === "comfy" && (
                   <div className="space-y-2">
+                    <label className={`flex items-center justify-between gap-2 px-3 py-2 border border-purple-500/20 rounded ${videoHdAllowed ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}>
+                      <span className="font-mono-share text-tiny text-muted-foreground">
+                        HD (1280 wide, about 3x slower)
+                        <span className="text-secondary/70 ml-1.5">
+                          {videoHdAllowed ? `${CREDIT_COSTS.comfyVideoHd} cr` : "clips up to 5s only"}
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={videoHdOn}
+                        disabled={!videoHdAllowed}
+                        onChange={(e) => setVideoHd(e.target.checked)}
+                        className="accent-purple-500 w-4 h-4"
+                      />
+                    </label>
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-purple-500/5 border border-purple-500/20 rounded">
                       <div className="w-1.5 h-1.5 rounded-full bg-purple-400" />
                       <span className="font-mono-share text-tiny text-purple-400/70">
@@ -2001,7 +2025,7 @@ const Index = () => {
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-purple-500/5 border border-purple-500/20 rounded">
                       <Film className="w-3 h-3 text-purple-400/70" />
                       <span className="font-mono-share text-tiny text-purple-400/70">
-                        Auto-generates start frame, then animates — 15 cr flat
+                        Auto-generates start frame, then animates — {videoHdOn ? CREDIT_COSTS.comfyVideoHd : CREDIT_COSTS.comfyVideo} cr flat
                       </span>
                     </div>
                   </div>
@@ -2098,6 +2122,21 @@ const Index = () => {
                 {/* GLTCH WAN settings */}
                 {animateEngine === "gltch" && (
                   <div className="space-y-2">
+                    <label className={`flex items-center justify-between gap-2 px-3 py-2 border border-purple-500/20 rounded ${videoHdAllowed ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}>
+                      <span className="font-mono-share text-tiny text-muted-foreground">
+                        HD (1280 wide, about 3x slower)
+                        <span className="text-secondary/70 ml-1.5">
+                          {videoHdAllowed ? `${CREDIT_COSTS.comfyVideoHd} cr` : "clips up to 5s only"}
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={videoHdOn}
+                        disabled={!videoHdAllowed}
+                        onChange={(e) => setVideoHd(e.target.checked)}
+                        className="accent-purple-500 w-4 h-4"
+                      />
+                    </label>
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary/5 border border-secondary/20 rounded">
                       <div className="w-1.5 h-1.5 rounded-full bg-secondary" />
                       <span className="font-mono-share text-tiny text-secondary/70">

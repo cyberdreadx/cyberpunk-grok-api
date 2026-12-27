@@ -44,7 +44,7 @@ Generate uncensored AI images & video, follow/support creators, and chat with AI
 - NSFW video LoRAs are gated: unlock all for a one-time $30, OR hold XRGE (Runner tier+).
 
 == CREDIT COSTS ==
-Images ~3 cr, GLTCH edit ~5 cr (HD costs no extra right now), WAN video 15 cr, LTX video+sound 4 cr/s (20 for 5s). Purchased credits (pack or subscription) never expire.
+Images ~3 cr, GLTCH edit ~5 cr (HD costs no extra right now), WAN video 15 cr (HD 1280-wide 30 cr, clips up to 5s), LTX video+sound 4 cr/s (20 for 5s). Purchased credits (pack or subscription) never expire.
 
 == GETTING CREDITS ==
 - Subscriptions = monthly BONUS CREDITS (best value, beat every pack): Basic $9→150/mo, Premium $19→325, Pro $39→675, Elite $79→1400. GLTCH PRO and NSFW LoRAs are NOT part of any subscription — they are a separate one-time LoRA unlock. (Daily credits, missions and the spin wheel are admin-toggleable — see LIVE PLATFORM STATE for whether they're on right now; never promise them from memory.)
